@@ -6,8 +6,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Dolce Follia - Tracciabilità & Lotti HACCP</title>
-  <!-- Universal Barcode Scanner Library (works on iPhone Safari, Chrome, Android) -->
+  <!-- Universal Barcode Scanner Library -->
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <!-- Barcode Generator for Adhesive Thermal Labels -->
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
   <style>
     :root {
       --primary: #1e293b;
@@ -32,7 +34,7 @@
     header {
       background: var(--primary);
       color: #fff;
-      padding: 14px 16px;
+      padding: 12px 16px;
       position: sticky;
       top: 0;
       z-index: 50;
@@ -42,7 +44,18 @@
       box-shadow: 0 2px 6px rgba(0,0,0,0.15);
     }
     header h1 { font-size: 16px; margin: 0; letter-spacing: 0.3px; }
-    header .sub { font-size: 11px; color: #cbd5e1; margin-top: 2px; }
+    header .sub { font-size: 11px; color: #cbd5e1; margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+    .sync-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 700;
+      background: #14532d;
+      color: #bbf7d0;
+    }
+    .sync-pill.syncing { background: #78350f; color: #fde68a; }
+    .sync-pill.offline { background: #7f1d1d; color: #fecaca; }
     .operator-badge {
       background: var(--accent);
       color: #fff;
@@ -101,6 +114,7 @@
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-accent { background: var(--accent); color: #fff; }
     .btn-success { background: var(--success); color: #fff; }
+    .btn-dark { background: #0f172a; color: #fff; }
     .btn-outline { background: #fff; color: var(--primary); border: 1.5px solid var(--primary); }
     .btn-sm { padding: 7px 10px; font-size: 12px; width: auto; border-radius: 8px; }
     .btn-danger { background: #fee2e2; color: var(--danger); }
@@ -172,7 +186,7 @@
 
     .hidden { display: none !important; }
 
-    #cameraModal, #addIngModal {
+    #cameraModal, #addIngModal, #labelPreviewModal {
       position: fixed; inset: 0; background: rgba(0,0,0,0.92); z-index: 100;
       display: flex; flex-direction: column; justify-content: center; padding: 16px;
     }
@@ -200,10 +214,25 @@
     table.data-table th, table.data-table td { border-bottom: 1px solid var(--border); padding: 8px 6px; text-align: left; }
     table.data-table th { background: #f1f5f9; font-weight: 700; }
 
+    /* Visual preview of the 62x29mm thermal adhesive label */
+    .label-box-preview {
+      width: 62mm;
+      min-height: 29mm;
+      border: 1.5px solid #000;
+      border-radius: 4px;
+      padding: 2.5mm 3mm;
+      margin: 10px auto;
+      background: #fff;
+      color: #000;
+      font-family: Arial, Helvetica, sans-serif;
+      text-align: center;
+    }
+
     /* =========================================================
-       OFFICIAL DOLCE FOLLIA HACCP PRINT SHEET (STRICT SINGLE A4)
+       PRINT MODES: 1) SINGLE-PAGE A4 HACCP SHEET  2) THERMAL LABEL
        ========================================================= */
-    #printSheet { display: none; }
+    #printSheet, #printLabelSheet { display: none; }
+
     @media print {
       html, body {
         margin: 0 !important;
@@ -211,10 +240,13 @@
         background: #fff !important;
         height: auto !important;
       }
-      body > *:not(#printSheet) {
+      body > *:not(#printSheet):not(#printLabelSheet) {
         display: none !important;
       }
-      #printSheet {
+
+      /* Mode A: Full A4 HACCP Sheet */
+      body.print-mode-a4 #printLabelSheet { display: none !important; }
+      body.print-mode-a4 #printSheet {
         display: block !important;
         position: static !important;
         width: 100% !important;
@@ -228,9 +260,20 @@
         page-break-inside: avoid;
         break-inside: avoid;
       }
-      @page {
-        size: A4 portrait;
-        margin: 5mm;
+
+      /* Mode B: Adhesive Thermal Label (62mm x 29mm / 50mm x 30mm) */
+      body.print-mode-label #printSheet { display: none !important; }
+      body.print-mode-label #printLabelSheet {
+        display: block !important;
+        width: 62mm;
+        padding: 1.5mm 2.5mm;
+        margin: 0;
+        background: #fff;
+        color: #000;
+        font-family: Arial, Helvetica, sans-serif;
+        text-align: center;
+        page-break-inside: avoid;
+        break-inside: avoid;
       }
     }
 
@@ -370,7 +413,6 @@
       height: 17px;
     }
 
-    /* Compact mode automatically applied when a recipe has more than 12 ingredients */
     #printSheet.df-compact .df-main-table { font-size: 7.8pt; }
     #printSheet.df-compact .df-main-table th,
     #printSheet.df-compact .df-main-table td { padding: 2px 4px; }
@@ -398,18 +440,24 @@
     }
   </style>
 </head>
-<body>
+<body class="print-mode-a4">
 
 <header>
   <div>
     <h1>DOLCE FOLLIA — Laboratorio</h1>
-    <div class="sub">Tracciabilità Lotti & Schede HACCP</div>
+    <div class="sub">
+      <span>Tracciabilità Lotti & HACCP</span>
+      <span id="cloudSyncBadge" class="sync-pill">☁️ Cloud Connesso</span>
+    </div>
   </div>
-  <button class="operator-badge" onclick="switchTab('tab-prod')" id="currentOpBadge">👨‍🍳 Cristian</button>
+  <div style="display:flex; gap:6px; align-items:center;">
+    <button class="btn btn-sm" style="background:#334155; color:#fff; padding:6px 9px;" onclick="pullFromCloud(true)" title="Aggiorna dati dal cloud">🔄</button>
+    <button class="operator-badge" onclick="switchTab('tab-prod')" id="currentOpBadge">👨‍🍳 Cristian</button>
+  </div>
 </header>
 
 <main>
-  <!-- TAB 1: PRODUZIONE & SCHEDA PDF -->
+  <!-- TAB 1: PRODUZIONE & SCHEDA PDF + ETICHETTA ADESIVA -->
   <section id="tab-prod">
     <div class="card">
       <div class="card-title">1. Operatore in turno</div>
@@ -418,7 +466,7 @@
 
     <div class="card">
       <div class="card-title">2. Scegli Prodotto / Ricetta & Lotto Finale</div>
-      <label>Prodotto da realizzare (23 ricette pronte)</label>
+      <label>Prodotto da realizzare (<span id="topRecipeCount">24</span> ricette pronte)</label>
       <select id="recipeSelect" onchange="loadRecipeIngredients()"></select>
 
       <div class="row-2">
@@ -453,18 +501,23 @@
         </div>
       </div>
       <p style="font-size:12px; color:var(--muted); margin-top:0;">
-        Premi <strong>📷 Scan</strong> accanto a ogni ingrediente per inquadrare il codice a barre dal cartone o dal sacco con la fotocamera del telefono.
+        Premi <strong>📷 Scan</strong> accanto a ogni ingrediente per inquadrare il codice a barre. Ogni modifica viene salvata in automatico nel Cloud condiviso.
       </p>
       <div id="prodIngredientsList"></div>
     </div>
 
     <div class="card">
       <button class="btn btn-accent" onclick="saveAndPrintPDF()" style="margin-bottom:8px; font-size:15px;">
-        🖨️ Registra Produzione & Stampa Scheda HACCP
+        🖨️ Registra Produzione & Stampa Scheda HACCP (1 Pagina)
       </button>
-      <button class="btn btn-outline" onclick="saveProductionOnly()">
-        💾 Salva solo nello Storico Incrementale
-      </button>
+      <div class="row-2" style="margin-bottom:8px;">
+        <button class="btn btn-dark" onclick="openLabelPreview()" style="font-size:13px;">
+          🏷️ Stampa Etichetta Adesiva Lotto
+        </button>
+        <button class="btn btn-outline" onclick="saveProductionOnly()" style="font-size:13px;">
+          💾 Salva solo nello Storico
+        </button>
+      </div>
     </div>
   </section>
 
@@ -497,10 +550,10 @@
           <input type="text" id="matExp" placeholder="Es. 31/07/2027" />
         </div>
       </div>
-      <label>Allega Foto Etichetta / Sacco (salvata in locale)</label>
+      <label>Allega Foto Etichetta / Sacco (salvata nel Cloud)</label>
       <input type="file" id="matPhoto" accept="image/*" capture="environment" onchange="previewPhoto(this)" />
       <img id="matPhotoPreview" style="max-width:100%; max-height:140px; border-radius:8px; display:none; margin-bottom:8px;" />
-      <button class="btn btn-success" onclick="saveMaterialLot()">✅ Salva Lotto in Magazzino</button>
+      <button class="btn btn-success" onclick="saveMaterialLot()">✅ Salva Lotto in Magazzino & Cloud</button>
     </div>
 
     <div class="card">
@@ -531,7 +584,7 @@
       <input type="text" id="newRecipeName" placeholder="Es. Crema Pasticcera" />
       <label>Seleziona gli ingredienti dal Magazzino</label>
       <div id="recipeBuilderCheckboxes" style="max-height:220px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; padding:8px; margin-bottom:10px;"></div>
-      <button class="btn btn-primary" onclick="createNewRecipe()">➕ Salva Nuova Ricetta</button>
+      <button class="btn btn-primary" onclick="createNewRecipe()">➕ Salva Nuova Ricetta nel Cloud</button>
     </div>
 
     <div class="card">
@@ -540,27 +593,34 @@
     </div>
   </section>
 
-  <!-- TAB 4: REGISTRO INCREMENTALE & CONTROLLO ASL -->
+  <!-- TAB 4: REGISTRO INCREMENTALE, STORICO AZIONI & CONTROLLO ASL -->
   <section id="tab-storico" class="hidden">
     <div class="card">
       <div class="card-title">Esportazione Registro Incrementale (Controllo ASL)</div>
       <p style="font-size:12px; color:var(--muted); margin-top:0;">
-        Scarica il registro completo che collega ogni <strong>Lotto di Produzione Finale</strong> con tutti i <strong>Lotti delle Materie Prime</strong> usate, l'operatore (Cristian, Hansser o Michele) e la data.
+        Tutti i dati sono sincronizzati su <strong>Supabase Cloud</strong> tra Cristian, Hansser e Michele. Scarica qui il file Excel completo per eventuali ispezioni ASL.
       </p>
       <button class="btn btn-success" onclick="exportIncrementalCSV()" style="margin-bottom:8px;">
         📊 Scarica File Incrementale Lotti (.CSV / Excel)
       </button>
       <div class="row-2">
-        <button class="btn btn-outline btn-sm" style="width:100%;" onclick="exportBackupJSON()">📤 Esporta Sync / Backup (.JSON)</button>
-        <button class="btn btn-outline btn-sm" style="width:100%;" onclick="document.getElementById('importJsonFile').click()">📥 Importa Sync da Collega</button>
-        <input type="file" id="importJsonFile" accept=".json" class="hidden" onchange="importBackupJSON(this)" />
+        <button class="btn btn-outline btn-sm" style="width:100%;" onclick="exportBackupJSON()">📤 Scarica Backup (.JSON)</button>
+        <button class="btn btn-outline btn-sm" style="width:100%;" onclick="pullFromCloud(true)">🔄 Sincronizza Ora da Cloud</button>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title">Ricerca Rapida Lotto (Emergenza / Richiamo)</div>
-      <input type="text" id="searchLotInput" placeholder="Cerca per numero lotto materia prima o lotto finale..." oninput="renderHistory()" />
+      <div class="card-title">Produzioni Registrate & Stampa Etichette</div>
+      <input type="text" id="searchLotInput" placeholder="Cerca per lotto materia prima, lotto finale o operatore..." oninput="renderHistory()" />
       <div id="historyList"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">🕒 Storico Attività Operatori (Audit Log Cloud)</div>
+      <p style="font-size:11px; color:var(--muted); margin-top:0;">
+        Ogni modifica a ricette, lotti, foto o produzioni viene registrata automaticamente con operatore, data e ora.
+      </p>
+      <div id="auditLogList" style="max-height:260px; overflow-y:auto;"></div>
     </div>
   </section>
 </main>
@@ -586,7 +646,25 @@
   </div>
 </div>
 
-<!-- CAMERA BARCODE SCANNER MODAL (UNIVERSAL ZXING + FALLBACK) -->
+<!-- MODAL ANTEPRIMA & STAMPA ETICHETTA ADESIVA -->
+<div id="labelPreviewModal" class="hidden">
+  <div class="card" style="max-width:440px; width:100%; margin:0 auto;">
+    <div class="card-title">
+      <span>🏷️ Etichetta Adesiva Lotto (62 × 29 mm)</span>
+      <button class="btn btn-danger btn-sm" onclick="closeLabelPreview()">✕</button>
+    </div>
+    <p style="font-size:12px; color:var(--muted); margin-top:0;">
+      Pronta per stampante termica di etichette (Brother QL, Dymo, Zebra o AirPrint).
+    </p>
+    <div id="labelModalContent"></div>
+    <div class="row-2" style="margin-top:12px;">
+      <button class="btn btn-dark" onclick="executePrintLabel()">🖨️ Stampa Etichetta</button>
+      <button class="btn btn-outline" onclick="closeLabelPreview()">Chiudi</button>
+    </div>
+  </div>
+</div>
+
+<!-- CAMERA BARCODE SCANNER MODAL -->
 <div id="cameraModal" class="hidden">
   <div style="display:flex; justify-content:space-between; align-items:center;">
     <div>
@@ -612,8 +690,9 @@
   </div>
 </div>
 
-<!-- PRINTABLE HACCP SHEET -->
+<!-- PRINTABLE HACCP A4 SHEET & THERMAL ADHESIVE LABEL -->
 <div id="printSheet"></div>
+<div id="printLabelSheet"></div>
 
 <!-- BOTTOM NAVIGATION -->
 <nav>
@@ -624,6 +703,13 @@
 </nav>
 
 <script>
+  // =========================================================
+  // SUPABASE CLOUD CONFIGURATION (DOLCE FOLLIA)
+  // =========================================================
+  const SUPABASE_URL = "https://pelynoinflfftcwawhqj.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_GA-lStMM3aouoylb9sPDBA_EtziyKLN";
+  const CLOUD_ROW_ID = "dolce_follia_main";
+
   const DEFAULT_OPERATORS = ["Cristian", "Hansser", "Michele"];
 
   const DEFAULT_MATERIALS = [
@@ -686,6 +772,8 @@
 
   const DEFAULT_RECIPES = [
     { id: "r_pds", name: "PAN DI SPAGNA BIANCO", materialIds: ["m_farina_torta", "m_zucchero", "m_bs", "m_uova", "m_emulwhip", "m_backpulver", "m_vanillina"] },
+    { id: "r_tronchetto_cioccolato", name: "Tronchetto al Cioccolato", materialIds: ["m_uova", "m_zucchero", "m_farina_torta", "m_cacao", "m_bs", "m_emulwhip", "m_vanillina"] },
+    { id: "r_tronchetto", name: "Tronchetto Bianco", materialIds: ["m_uova", "m_zucchero", "m_farina_torta", "m_bs", "m_emulwhip", "m_vanillina"] },
     { id: "r_cannolo", name: "Cannolo Croccante (Base)", materialIds: ["m_bienex", "m_granella_nocciole", "m_mandorle_affettate"] },
     { id: "r_castagnaccio", name: "Castagnaccio (x 5 kg)", materialIds: ["m_castagna", "m_cacao", "m_crema_marroni", "m_pinoli", "m_cedro", "m_granella_nocciole", "m_sambuca_anice", "m_zucchero", "m_nutella", "m_ciocc_fondente", "m_cannella", "m_vanillina", "m_caffe_liof"] },
     { id: "r_roccoco", name: "Roccocò (x 5 kg)", materialIds: ["m_miele", "m_arancio_candito", "m_zucchero", "m_mandorle_tostate", "m_backpulver", "m_ammoniaca", "m_cannella", "m_margarina", "m_farina_torta", "m_farina_mandorle"] },
@@ -701,7 +789,6 @@
     { id: "r_liq_scerry", name: "Liquore Scerry", materialIds: ["m_zucchero", "m_fiasco_scerry"] },
     { id: "r_liq_cioccolato", name: "Liquore Cioccolato", materialIds: ["m_zucchero", "m_cacao", "m_fiasco_vaniglia"] },
     { id: "r_liq_strega", name: "Liquore Strega x Torte", materialIds: ["m_zucchero", "m_strega", "m_cubano", "m_fiasco_maraschino", "m_fiasco_vaniglia", "m_arancio_candito"] },
-    { id: "r_tronchetto", name: "Tronchetto Bianco", materialIds: ["m_uova", "m_zucchero", "m_farina_torta", "m_bs", "m_emulwhip", "m_vanillina"] },
     { id: "r_glassa", name: "Glassa per Torte", materialIds: ["m_zucchero_velo", "m_colla_pesce", "m_glucosio", "m_burro"] },
     { id: "r_pasta_sfoglia", name: "Pasta Sfoglia", materialIds: ["m_farina_0", "m_farina_torta", "m_strutto", "m_sale", "m_burro"] },
     { id: "r_pasta_frolla", name: "Pasta Frolla", materialIds: ["m_zucchero", "m_burro", "m_margarina", "m_uova", "m_vanillina", "m_farina_torta"] },
@@ -711,11 +798,12 @@
   ];
 
   let state = {
-    operators: JSON.parse(localStorage.getItem("df_v3_operators")) || DEFAULT_OPERATORS,
-    selectedOpIndex: parseInt(localStorage.getItem("df_v3_op_idx") || "0", 10),
-    materials: JSON.parse(localStorage.getItem("df_v3_materials")) || DEFAULT_MATERIALS,
-    recipes: JSON.parse(localStorage.getItem("df_v3_recipes")) || DEFAULT_RECIPES,
-    history: JSON.parse(localStorage.getItem("df_v3_history")) || []
+    operators: JSON.parse(localStorage.getItem("df_v4_operators")) || DEFAULT_OPERATORS,
+    selectedOpIndex: parseInt(localStorage.getItem("df_v4_op_idx") || "0", 10),
+    materials: JSON.parse(localStorage.getItem("df_v4_materials")) || DEFAULT_MATERIALS,
+    recipes: JSON.parse(localStorage.getItem("df_v4_recipes")) || DEFAULT_RECIPES,
+    history: JSON.parse(localStorage.getItem("df_v4_history")) || [],
+    auditLog: JSON.parse(localStorage.getItem("df_v4_audit")) || []
   };
 
   let currentPhotoDataUrl = "";
@@ -723,25 +811,113 @@
   let scanTargetIndex = null;
   let zxingReader = null;
   let activeProdIngredients = [];
+  let currentLabelData = null;
 
-  function saveState() {
-    localStorage.setItem("df_v3_operators", JSON.stringify(state.operators));
-    localStorage.setItem("df_v3_op_idx", String(state.selectedOpIndex));
-    localStorage.setItem("df_v3_materials", JSON.stringify(state.materials));
-    localStorage.setItem("df_v3_recipes", JSON.stringify(state.recipes));
-    localStorage.setItem("df_v3_history", JSON.stringify(state.history));
+  function setSyncStatus(mode, text) {
+    const badge = document.getElementById("cloudSyncBadge");
+    if (!badge) return;
+    badge.className = "sync-pill " + mode;
+    badge.textContent = text;
   }
 
-  function init() {
-    const today = new Date().toISOString().split("T")[0];
-    document.getElementById("prodDate").value = today;
-    updateAutoLot();
+  function logOperatorAction(actionText) {
+    const op = state.operators[state.selectedOpIndex] || "Operatore";
+    const now = new Date();
+    const ts = now.toLocaleDateString("it-IT") + " " + now.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+    state.auditLog.unshift({ ts, op, action: actionText });
+    if (state.auditLog.length > 250) state.auditLog = state.auditLog.slice(0, 250);
+  }
+
+  function saveLocalCache() {
+    localStorage.setItem("df_v4_operators", JSON.stringify(state.operators));
+    localStorage.setItem("df_v4_op_idx", String(state.selectedOpIndex));
+    localStorage.setItem("df_v4_materials", JSON.stringify(state.materials));
+    localStorage.setItem("df_v4_recipes", JSON.stringify(state.recipes));
+    localStorage.setItem("df_v4_history", JSON.stringify(state.history));
+    localStorage.setItem("df_v4_audit", JSON.stringify(state.auditLog));
+  }
+
+  async function pushToCloud() {
+    saveLocalCache();
+    setSyncStatus("syncing", "⏳ Salvataggio Cloud...");
+    try {
+      const payload = {
+        id: CLOUD_ROW_ID,
+        data: {
+          materials: state.materials,
+          recipes: state.recipes,
+          history: state.history,
+          auditLog: state.auditLog
+        },
+        updated_at: new Date().toISOString()
+      };
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/haccp_sync`, {
+        method: "POST",
+        headers: {
+          "apikey": SUPABASE_ANON_KEY,
+          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+          "Content-Type": "application/json",
+          "Prefer": "resolution=merge-duplicates"
+        },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      setSyncStatus("", "☁️ Salvato in Cloud");
+    } catch (e) {
+      console.error("Supabase push error:", e);
+      setSyncStatus("offline", "⚠️ Solo Locale (Offline)");
+    }
+  }
+
+  async function pullFromCloud(showAlert = false) {
+    setSyncStatus("syncing", "⏳ Sincronizzazione...");
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/haccp_sync?id=eq.${CLOUD_ROW_ID}&select=data,updated_at`, {
+        headers: {
+          "apikey": SUPABASE_ANON_KEY,
+          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
+        }
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const rows = await res.json();
+      if (rows && rows.length > 0 && rows[0].data) {
+        const cloud = rows[0].data;
+        if (cloud.materials) state.materials = cloud.materials;
+        if (cloud.recipes) state.recipes = cloud.recipes;
+        if (cloud.history) state.history = cloud.history;
+        if (cloud.auditLog) state.auditLog = cloud.auditLog;
+        saveLocalCache();
+        refreshAllUI();
+        setSyncStatus("", "☁️ Cloud Sincronizzato");
+        if (showAlert) alert("✅ Dati aggiornati dal Cloud con successo!");
+      } else {
+        // First time initialization: upload default recipes & materials to Supabase
+        await pushToCloud();
+        if (showAlert) alert("✅ Archivio iniziale caricato sul Cloud!");
+      }
+    } catch (e) {
+      console.error("Supabase pull error:", e);
+      setSyncStatus("offline", "⚠️ Modalità Offline");
+      if (showAlert) alert("Impossibile raggiungere il Cloud ora. Lavori comunque in locale.");
+    }
+  }
+
+  function refreshAllUI() {
     renderOperators();
     renderRecipeSelect();
     loadRecipeIngredients();
     renderMaterialsTable();
     renderRecipesTab();
     renderHistory();
+    renderAuditLog();
+  }
+
+  async function init() {
+    const today = new Date().toISOString().split("T")[0];
+    document.getElementById("prodDate").value = today;
+    updateAutoLot();
+    refreshAllUI();
+    await pullFromCloud(false);
   }
 
   function updateAutoLot() {
@@ -771,7 +947,7 @@
       b.textContent = "👨‍🍳 " + op;
       b.onclick = () => {
         state.selectedOpIndex = idx;
-        saveState();
+        saveLocalCache();
         renderOperators();
       };
       grid.appendChild(b);
@@ -790,6 +966,8 @@
       sel.appendChild(opt);
     });
     if (prevVal && state.recipes.some(r => r.id === prevVal)) sel.value = prevVal;
+    const topBadge = document.getElementById("topRecipeCount");
+    if (topBadge) topBadge.textContent = state.recipes.length;
   }
 
   function loadRecipeIngredients() {
@@ -826,7 +1004,7 @@
     });
   }
 
-  function updateProdIngLot(idx, val) {
+  async function updateProdIngLot(idx, val) {
     const cleanVal = val.trim();
     activeProdIngredients[idx].lot = cleanVal || "DA SCANSIONARE";
     const master = state.materials.find(m => m.id === activeProdIngredients[idx].id);
@@ -835,8 +1013,10 @@
       if (activeProdIngredients[idx].exp && activeProdIngredients[idx].exp !== "-") {
         master.exp = activeProdIngredients[idx].exp;
       }
-      saveState();
+      logOperatorAction(`Aggiornato lotto "${master.name}" → ${cleanVal}`);
       renderMaterialsTable();
+      renderAuditLog();
+      await pushToCloud();
     }
     renderProdIngredients();
   }
@@ -846,14 +1026,16 @@
     renderProdIngredients();
   }
 
-  function saveCurrentRecipeChanges() {
+  async function saveCurrentRecipeChanges() {
     const rId = document.getElementById("recipeSelect").value;
     const recipe = state.recipes.find(r => r.id === rId);
     if (!recipe) return;
     recipe.materialIds = activeProdIngredients.map(i => i.id);
-    saveState();
+    logOperatorAction(`Aggiornata ricetta "${recipe.name}" (${recipe.materialIds.length} ingredienti)`);
     renderRecipesTab();
-    alert("✅ Ricetta '" + recipe.name + "' aggiornata permanentemente con gli ingredienti attuali!");
+    renderAuditLog();
+    await pushToCloud();
+    alert("✅ Ricetta '" + recipe.name + "' salvata nel Cloud per tutti gli operatori!");
   }
 
   function openAddIngModal() {
@@ -876,7 +1058,7 @@
     closeAddIngModal();
   }
 
-  function confirmAddNewIng() {
+  async function confirmAddNewIng() {
     const name = document.getElementById("quickNewMatName").value.trim();
     if (!name) return alert("Scrivi il nome dell'ingrediente.");
     const brand = document.getElementById("quickNewMatBrand").value.trim() || "-";
@@ -884,14 +1066,16 @@
     const newMat = { id: "m_" + Date.now(), name, pack: "", brand, code: "-", lot, exp: "-", photo: "" };
     state.materials.unshift(newMat);
     activeProdIngredients.push({ ...newMat });
-    saveState();
+    logOperatorAction(`Creato nuovo ingrediente "${name}" (Lotto: ${lot})`);
     renderMaterialsTable();
     renderRecipesTab();
     renderProdIngredients();
+    renderAuditLog();
     document.getElementById("quickNewMatName").value = "";
     document.getElementById("quickNewMatBrand").value = "";
     document.getElementById("quickNewMatLot").value = "";
     closeAddIngModal();
+    await pushToCloud();
   }
 
   function buildProductionRecord() {
@@ -915,19 +1099,105 @@
     };
   }
 
-  function saveProductionOnly() {
+  async function saveProductionOnly() {
     const rec = buildProductionRecord();
     state.history.unshift(rec);
-    saveState();
+    logOperatorAction(`Registrata produzione "${rec.productName}" — Lotto ${rec.finalLot}`);
     renderHistory();
-    alert("✅ Produzione registrata nello storico incrementale! Lotto: " + rec.finalLot);
+    renderAuditLog();
+    await pushToCloud();
+    alert("✅ Produzione salvata nel Cloud e nello storico! Lotto: " + rec.finalLot);
   }
 
-  function saveAndPrintPDF() {
+  // =========================================================
+  // ADHESIVE THERMAL LABEL GENERATOR & PRINTER (62x29mm)
+  // =========================================================
+  function openLabelPreview(recordOverride = null) {
+    const rec = recordOverride || buildProductionRecord();
+    currentLabelData = rec;
+    const modalContent = document.getElementById("labelModalContent");
+    modalContent.innerHTML = buildLabelHTML(rec, "previewBarcodeSvg");
+    document.getElementById("labelPreviewModal").classList.remove("hidden");
+    renderBarcodeSVG("previewBarcodeSvg", rec.finalLot || "000000");
+  }
+
+  function closeLabelPreview() {
+    document.getElementById("labelPreviewModal").classList.add("hidden");
+  }
+
+  function buildLabelHTML(rec, svgId) {
+    const expLine = rec.expDate ? `Scad: <strong>${rec.expDate}</strong>` : `Op: <strong>${rec.operator}</strong>`;
+    return `
+      <div class="label-box-preview">
+        <div style="font-size:8pt; font-weight:800; letter-spacing:0.5px; border-bottom:1px solid #000; padding-bottom:1mm; margin-bottom:1mm;">
+          DOLCE FOLLIA — SALERNO
+        </div>
+        <div style="font-size:9.5pt; font-weight:800; text-transform:uppercase; line-height:1.15; margin-bottom:1mm;">
+          ${rec.productName}
+        </div>
+        <div style="font-size:7.5pt; margin-bottom:1mm;">
+          Prod: <strong>${rec.date}</strong> &nbsp;|&nbsp; ${expLine}
+        </div>
+        <div style="font-size:12pt; font-weight:900; font-family:monospace; letter-spacing:1px; margin:0.5mm 0;">
+          LOTTO: ${rec.finalLot}
+        </div>
+        <svg id="${svgId}" style="max-width:95%; height:26px;"></svg>
+      </div>
+    `;
+  }
+
+  function renderBarcodeSVG(svgId, value) {
+    try {
+      if (typeof JsBarcode !== "undefined") {
+        JsBarcode("#" + svgId, value || "000000", {
+          format: "CODE128",
+          width: 1.5,
+          height: 24,
+          displayValue: false,
+          margin: 0
+        });
+      }
+    } catch (e) {}
+  }
+
+  async function executePrintLabel() {
+    if (!currentLabelData) return;
+    // Save record if triggered directly from Production tab
+    if (!state.history.some(h => h.id === currentLabelData.id)) {
+      state.history.unshift(currentLabelData);
+      logOperatorAction(`Stampata etichetta "${currentLabelData.productName}" — Lotto ${currentLabelData.finalLot}`);
+      renderHistory();
+      renderAuditLog();
+      await pushToCloud();
+    }
+
+    document.body.classList.remove("print-mode-a4");
+    document.body.classList.add("print-mode-label");
+    document.getElementById("printLabelSheet").innerHTML = buildLabelHTML(currentLabelData, "printBarcodeSvg");
+    renderBarcodeSVG("printBarcodeSvg", currentLabelData.finalLot || "000000");
+
+    setTimeout(() => {
+      window.print();
+      setTimeout(() => {
+        document.body.classList.remove("print-mode-label");
+        document.body.classList.add("print-mode-a4");
+      }, 500);
+    }, 150);
+  }
+
+  // =========================================================
+  // SINGLE A4 HACCP SHEET PRINTER
+  // =========================================================
+  async function saveAndPrintPDF() {
     const rec = buildProductionRecord();
     state.history.unshift(rec);
-    saveState();
+    logOperatorAction(`Stampata scheda HACCP "${rec.productName}" — Lotto ${rec.finalLot}`);
     renderHistory();
+    renderAuditLog();
+    await pushToCloud();
+
+    document.body.classList.remove("print-mode-label");
+    document.body.classList.add("print-mode-a4");
 
     const rowsHtml = rec.ingredients.map((ing, idx) => {
       const displayLot = ing.lot === "DA SCANSIONARE" ? "" : ing.lot;
@@ -954,7 +1224,6 @@
       `;
     }).join("");
 
-    // Target 12 total rows max so the sheet always fits cleanly inside 1 single A4 page
     const targetRows = 12;
     const emptyCount = Math.max(0, targetRows - rec.ingredients.length);
     let emptyRowsHtml = "";
@@ -1059,12 +1328,12 @@
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement("canvas");
-        const maxW = 500;
+        const maxW = 420;
         const scale = Math.min(1, maxW / img.width);
         canvas.width = img.width * scale;
         canvas.height = img.height * scale;
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-        currentPhotoDataUrl = canvas.toDataURL("image/jpeg", 0.7);
+        currentPhotoDataUrl = canvas.toDataURL("image/jpeg", 0.65);
         const prev = document.getElementById("matPhotoPreview");
         prev.src = currentPhotoDataUrl;
         prev.style.display = "block";
@@ -1074,7 +1343,7 @@
     reader.readAsDataURL(file);
   }
 
-  function saveMaterialLot() {
+  async function saveMaterialLot() {
     const name = document.getElementById("matName").value.trim();
     const lot = document.getElementById("matLot").value.trim();
     if (!name || !lot) {
@@ -1088,6 +1357,7 @@
       existing.lot = lot;
       existing.exp = document.getElementById("matExp").value.trim() || existing.exp;
       if (currentPhotoDataUrl) existing.photo = currentPhotoDataUrl;
+      logOperatorAction(`Aggiornato lotto magazzino "${existing.name}" → ${lot}`);
     } else {
       state.materials.unshift({
         id: "m_" + Date.now(),
@@ -1099,15 +1369,17 @@
         exp: document.getElementById("matExp").value.trim() || "-",
         photo: currentPhotoDataUrl
       });
+      logOperatorAction(`Inserita nuova materia prima "${name}" → Lotto ${lot}`);
     }
     currentPhotoDataUrl = "";
     document.getElementById("matPhotoPreview").style.display = "none";
     ["matName", "matBrand", "matCode", "matLot", "matExp", "matPhoto"].forEach(id => document.getElementById(id).value = "");
-    saveState();
     renderMaterialsTable();
     renderRecipesTab();
     loadRecipeIngredients();
-    alert("✅ Lotto salvato in magazzino!");
+    renderAuditLog();
+    await pushToCloud();
+    alert("✅ Lotto e foto salvati nel Cloud!");
   }
 
   function renderMaterialsTable() {
@@ -1160,7 +1432,7 @@
     switchTab("tab-prod", document.querySelector("nav button"));
   }
 
-  function createNewRecipe() {
+  async function createNewRecipe() {
     const name = document.getElementById("newRecipeName").value.trim();
     const checked = Array.from(document.querySelectorAll("#recipeBuilderCheckboxes input:checked")).map(c => c.value);
     if (!name || checked.length === 0) {
@@ -1169,10 +1441,12 @@
     }
     state.recipes.unshift({ id: "r_" + Date.now(), name, materialIds: checked });
     document.getElementById("newRecipeName").value = "";
-    saveState();
+    logOperatorAction(`Creata nuova ricetta "${name}"`);
     renderRecipeSelect();
     renderRecipesTab();
-    alert("✅ Ricetta '" + name + "' aggiunta!");
+    renderAuditLog();
+    await pushToCloud();
+    alert("✅ Ricetta '" + name + "' salvata nel Cloud per tutti!");
   }
 
   function renderHistory() {
@@ -1190,16 +1464,34 @@
       return;
     }
 
-    container.innerHTML = filtered.map(h => `
+    container.innerHTML = filtered.map((h, idx) => `
       <div class="ing-item">
         <div class="ing-header">
           <strong>${h.productName}</strong>
-          <span class="lot-pill" style="background:#fef3c7; color:#92400e;">LOTTO: ${h.finalLot}</span>
+          <div style="display:flex; gap:4px; align-items:center;">
+            <span class="lot-pill" style="background:#fef3c7; color:#92400e;">LOTTO: ${h.finalLot}</span>
+            <button class="btn btn-dark btn-sm" onclick="openLabelPreview(state.history[${idx}])" title="Stampa etichetta">🏷️</button>
+          </div>
         </div>
         <div class="ing-meta">Data: ${h.date} · Operatore: <strong>${h.operator}</strong> · Qt: ${h.qty || "-"}</div>
         <div style="font-size:11px; margin-top:6px; color:#334155;">
           ${h.ingredients.map(i => `• ${i.name}: <strong>${i.lot}</strong>`).join("<br/>")}
         </div>
+      </div>
+    `).join("");
+  }
+
+  function renderAuditLog() {
+    const el = document.getElementById("auditLogList");
+    if (!el) return;
+    if (!state.auditLog || state.auditLog.length === 0) {
+      el.innerHTML = `<p style="font-size:12px; color:var(--muted);">Nessuna attività registrata ancora.</p>`;
+      return;
+    }
+    el.innerHTML = state.auditLog.map(item => `
+      <div style="border-bottom:1px solid var(--border); padding:6px 0; font-size:12px;">
+        <span style="color:var(--muted); font-family:monospace;">${item.ts}</span> —
+        <strong>👨‍🍳 ${item.op}</strong>: ${item.action}
       </div>
     `).join("");
   }
@@ -1240,31 +1532,9 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "Sync_Laboratorio_DolceFollia.json";
+    a.download = "Backup_Cloud_DolceFollia.json";
     a.click();
     URL.revokeObjectURL(url);
-  }
-
-  function importBackupJSON(input) {
-    const file = input.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = e => {
-      try {
-        const imported = JSON.parse(e.target.result);
-        if (imported.materials && imported.recipes) {
-          state.materials = imported.materials;
-          state.recipes = imported.recipes;
-          if (imported.history) state.history = imported.history;
-          saveState();
-          init();
-          alert("✅ Dati e ricette sincronizzati con successo!");
-        }
-      } catch (err) {
-        alert("File non valido.");
-      }
-    };
-    reader.readAsText(file);
   }
 
   function parseGS1(raw) {
@@ -1347,7 +1617,7 @@
     }
   }
 
-  function handleScannedValue(rawVal) {
+  async function handleScannedValue(rawVal) {
     closeScanner();
     const parsed = parseGS1(rawVal);
 
@@ -1362,9 +1632,9 @@
         const master = state.materials.find(m => m.id === activeProdIngredients[scanTargetIndex].id);
         if (master) master.code = parsed.code;
       }
-      updateProdIngLot(scanTargetIndex, lotToUse);
+      await updateProdIngLot(scanTargetIndex, lotToUse);
       renderProdIngredients();
-      alert("📷 Scansionato con successo!\nCodice: " + parsed.code + "\nLotto inserito: " + lotToUse);
+      alert("📷 Scansionato e salvato in Cloud!\nCodice: " + parsed.code + "\nLotto: " + lotToUse);
     } else if (scanTarget === "magazzino") {
       if (parsed.code) document.getElementById("matCode").value = parsed.code;
       if (parsed.lot) document.getElementById("matLot").value = parsed.lot;
