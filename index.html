@@ -1179,7 +1179,11 @@
         },
         updated_at: new Date().toISOString()
       };
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/haccp_sync`, { method: "POST", headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/haccp_sync`, {
+        method: "POST",
+        headers: {
+          "apikey": SUPABASE_ANON_KEY,
+          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
           "Content-Type": "application/json",
           "Prefer": "resolution=merge-duplicates"
         },
@@ -1187,7 +1191,7 @@
       });
       if (!res.ok) {
         const errBody = await res.text().catch(() => "");
-        throw new Error(`HTTP ${res.status} -${errBody}`);
+        throw new Error(`HTTP ${res.status} - ${errBody}`);
       }
       lastCloudErrorMsg = "Connesso e sincronizzato correttamente con Supabase.";
       setSyncStatus("", "☁️ Salvato in Cloud");
@@ -1205,7 +1209,76 @@
         cache: "no-store",
         headers: {
           "apikey": SUPABASE_ANON_KEY,
-          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`, "Cache-Control": "no-cache", "Pragma": "no-cache" } }); if (!res.ok) { const errBody = await res.text().catch(() => ""); throw new Error(`HTTP ${res.status} - ${errBody}`); } const rows = await res.json(); lastCloudErrorMsg = "Connesso e sincronizzato correttamente con Supabase."; if (rows && rows.length > 0 && rows[0].data) { const cloud = rows[0].data; if (cloud.materials) state.materials = cloud.materials; if (cloud.recipes) state.recipes = cloud.recipes; if (cloud.history) state.history = cloud.history; if (cloud.auditLog) state.auditLog = cloud.auditLog; if (cloud.archivedLots) state.archivedLots = cloud.archivedLots; const updated = syncAgrovoAndVerifiedLots(); saveLocalCache(); refreshAllUI(); if (updated) { await pushToCloud(); } else { setSyncStatus("", "☁️ Cloud Sincronizzato"); } if (showAlert) alert("✅ Dati e lotti aggiornati dal Cloud!"); } else { syncAgrovoAndVerifiedLots(); await pushToCloud(); if (showAlert) alert("✅ Archivio caricato sul Cloud!"); } } catch (e) { console.error("Supabase pull error:", e); lastCloudErrorMsg = "Errore lettura Cloud:\n" + (e.message \vert{}\vert{} e); setSyncStatus("offline", "⚠️ Modalità Offline"); if (showAlert) { alert("Impossibile raggiungere il Cloud ora:\n" + (e.message \vert{}\vert{} "Connessione") + "\n\nLavori comunque in locale."); } } }  async function forceRefreshApp() { const today = new Date().toISOString().split("T")[0]; document.getElementById("prodDate").value = today; updateAutoLot(); await pullFromCloud(true); }  function startNewProductionForm() { const today = new Date().toISOString().split("T")[0]; document.getElementById("prodDate").value = today; document.getElementById("prodQty").value = ""; document.getElementById("prodExp").value = ""; updateAutoLot(); const baseLot = document.getElementById("finalLotInput").value; const sameDayCount = state.history.filter(h => h.finalLot && h.finalLot.startsWith(baseLot)).length; if (sameDayCount > 0) { document.getElementById("finalLotInput").value = `${baseLot}-${sameDayCount + 1}`; } loadRecipeIngredients(); }  function generateUniqueLot() { const current = document.getElementById("finalLotInput").value.trim(); const match = current.match(/^(.*?)-(\d+)$/); if (match) { document.getElementById("finalLotInput").value = `${match[1]}-${parseInt(match[2], 10) + 1}`; } else { document.getElementById("finalLotInput").value = `${current}-2`;
+          "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+          "Cache-Control": "no-cache",
+          "Pragma": "no-cache"
+        }
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status} - ${errBody}`);
+      }
+      const rows = await res.json();
+      lastCloudErrorMsg = "Connesso e sincronizzato correttamente con Supabase.";
+      if (rows && rows.length > 0 && rows[0].data) {
+        const cloud = rows[0].data;
+        if (cloud.materials) state.materials = cloud.materials;
+        if (cloud.recipes) state.recipes = cloud.recipes;
+        if (cloud.history) state.history = cloud.history;
+        if (cloud.auditLog) state.auditLog = cloud.auditLog;
+        if (cloud.archivedLots) state.archivedLots = cloud.archivedLots;
+        const updated = syncAgrovoAndVerifiedLots();
+        saveLocalCache();
+        refreshAllUI();
+        if (updated) {
+          await pushToCloud();
+        } else {
+          setSyncStatus("", "☁️ Cloud Sincronizzato");
+        }
+        if (showAlert) alert("✅ Dati e lotti aggiornati dal Cloud!");
+      } else {
+        syncAgrovoAndVerifiedLots();
+        await pushToCloud();
+        if (showAlert) alert("✅ Archivio caricato sul Cloud!");
+      }
+    } catch (e) {
+      console.error("Supabase pull error:", e);
+      lastCloudErrorMsg = "Errore lettura Cloud:\n" + (e.message || e);
+      setSyncStatus("offline", "⚠️ Modalità Offline");
+      if (showAlert) {
+        alert("Impossibile raggiungere il Cloud ora:\n" + (e.message || "Connessione") + "\n\nLavori comunque in locale.");
+      }
+    }
+  }
+
+  async function forceRefreshApp() {
+    const today = new Date().toISOString().split("T")[0];
+    document.getElementById("prodDate").value = today;
+    updateAutoLot();
+    await pullFromCloud(true);
+  }
+
+  function startNewProductionForm() {
+    const today = new Date().toISOString().split("T")[0];
+    document.getElementById("prodDate").value = today;
+    document.getElementById("prodQty").value = "";
+    document.getElementById("prodExp").value = "";
+    updateAutoLot();
+    const baseLot = document.getElementById("finalLotInput").value;
+    const sameDayCount = state.history.filter(h => h.finalLot && h.finalLot.startsWith(baseLot)).length;
+    if (sameDayCount > 0) {
+      document.getElementById("finalLotInput").value = `${baseLot}-${sameDayCount + 1}`;
+    }
+    loadRecipeIngredients();
+  }
+
+  function generateUniqueLot() {
+    const current = document.getElementById("finalLotInput").value.trim();
+    const match = current.match(/^(.*?)-(\d+)$/);
+    if (match) {
+      document.getElementById("finalLotInput").value = `${match[1]}-${parseInt(match[2], 10) + 1}`;
+    } else {
+      document.getElementById("finalLotInput").value = `${current}-2`;
     }
   }
 
@@ -1331,7 +1404,7 @@
       const brandVal = (lObj.brand && lObj.brand !== "-") ? lObj.brand : (mat.brand || "-");
       const codeVal = (lObj.code && lObj.code !== "-") ? lObj.code : (mat.code || "-");
       const expVal = lObj.exp || "-";
-      const key = `${lObj.lot}\vert{}\vert{}\vert{}${brandVal}`;
+      const key = `${lObj.lot}|||${brandVal}`;
       if (seenKeys.has(key)) return;
       seenKeys.add(key);
       collected.push({
@@ -1375,7 +1448,8 @@
         const opts = availableOptions.map(opt => {
           const val = encodeURIComponent(JSON.stringify(opt));
           const isSelected = (opt.lot === ing.lot && (opt.brand === ing.brand || opt.brand === "-"));
-          const brandLabel = opt.brand && opt.brand !== "-" ? ` — ${opt.brand}` : ""; const expLabel = opt.exp && opt.exp !== "-" ? ` (Scad: ${opt.exp})` : "";
+          const brandLabel = opt.brand && opt.brand !== "-" ? ` — ${opt.brand}` : "";
+          const expLabel = opt.exp && opt.exp !== "-" ? ` (Scad: ${opt.exp})` : "";
           return `<option value="${val}" ${isSelected ? "selected" : ""}>Lotto: ${opt.lot}${brandLabel}${expLabel}</option>`;
         }).join("");
         multiSelectHtml = `
@@ -1394,12 +1468,14 @@
       div.innerHTML = `
         <div class="ing-header">
           <span class="ing-name">
-            ${ing.name}${ing.isSemi ? '<span class="semi-badge">SEMILAVORATO INTERNO</span>' : ''}
+            ${ing.name}
+            ${ing.isSemi ? '<span class="semi-badge">SEMILAVORATO INTERNO</span>' : ''}
             ${hasMultiOptions ? `<span class="multi-lot-badge">${availableOptions.length} LOTTI / MARCHE</span>` : ''}
           </span>
           <button class="btn btn-danger btn-sm" onclick="removeProdIng(${idx})" title="Rimuovi da questa scheda">✕</button>
         </div>
-        <div class="ing-meta">Marca/Forn: <strong>${ing.brand}</strong> · Cod: <strong>${ing.code.replace(/<br\/>/g, ' / ')}</strong> · Scad: ${ing.exp}</div>${multiSelectHtml}
+        <div class="ing-meta">Marca/Forn: <strong>${ing.brand}</strong> · Cod: <strong>${ing.code.replace(/<br\/>/g, ' / ')}</strong> · Scad: ${ing.exp}</div>
+        ${multiSelectHtml}
         <div class="scan-bar">
           <input type="text" value="${isMissing ? '' : ing.lot}" onchange="updateProdIngLot(${idx}, this.value)" placeholder="${ing.isSemi ? 'Lotto finito semilavorato...' : 'Inserisci o scansiona lotto effettivo...'}" style="margin:0; flex:1; min-width:140px; font-family:monospace; font-weight:700; ${isMissing ? 'background:#fffbeb;' : ''}" />
           ${ing.isSemi
@@ -1617,4 +1693,1185 @@
         <input type="text" value="${item.name.replace(/"/g, '&quot;')}" onchange="ddtParsedItems[${idx}].name = this.value" placeholder="Nome Prodotto (es. Farina 00, Burro...)" />
         <div class="row-2">
           <input type="text" value="${item.brand.replace(/"/g, '&quot;')}" onchange="ddtParsedItems[${idx}].brand = this.value" placeholder="Marca / Fornitore" />
-          <input type="text" value="${item.code.replace(/"/g, '&quot;')}" onchange="ddtParsedItems[${idx}].code = this.value" placeholder="Cod. Articolo / EAN" style="font-
+          <input type="text" value="${item.code.replace(/"/g, '&quot;')}" onchange="ddtParsedItems[${idx}].code = this.value" placeholder="Cod. Articolo / EAN" style="font-family:monospace;" />
+        </div>
+        <div class="row-2">
+          <input type="text" value="${item.lot.replace(/"/g, '&quot;')}" onchange="ddtParsedItems[${idx}].lot = this.value" placeholder="Lotto Effettivo *" style="font-family:monospace; font-weight:700; background:#f0fdf4; margin-bottom:0;" />
+          <input type="text" value="${item.exp.replace(/"/g, '&quot;')}" onchange="ddtParsedItems[${idx}].exp = this.value" placeholder="Scadenza (es. 31/12/2027)" style="margin-bottom:0;" />
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function addEmptyDdtRow() {
+    const sup = document.getElementById("ddtSupplierInput").value.trim();
+    ddtParsedItems.push({ name: "", brand: sup, code: "", lot: "", exp: "" });
+    renderDdtItemsList();
+  }
+
+  function removeDdtRow(idx) {
+    ddtParsedItems.splice(idx, 1);
+    renderDdtItemsList();
+  }
+
+  async function confirmImportDdtItems() {
+    const globalSupplier = document.getElementById("ddtSupplierInput").value.trim();
+    const validRows = ddtParsedItems.filter(r => r.name.trim() && r.lot.trim());
+    if (validRows.length === 0) {
+      alert("Inserisci almeno un prodotto con Nome e Lotto Effettivo prima di caricare in magazzino.");
+      return;
+    }
+
+    validRows.forEach(row => {
+      const name = row.name.trim();
+      const lot = row.lot.trim();
+      const exp = row.exp.trim() || "-";
+      const brand = row.brand.trim() || globalSupplier || "-";
+      const code = row.code.trim() || "-";
+
+      const existing = state.materials.find(m =>
+        m.name.toLowerCase() === name.toLowerCase() ||
+        (code !== "-" && m.code && m.code.includes(code))
+      );
+
+      if (existing) {
+        if (!Array.isArray(existing.activeLots)) existing.activeLots = [];
+        existing.activeLots = existing.activeLots.filter(x => x.lot !== "DA SCANSIONARE");
+        const already = existing.activeLots.find(x => x.lot === lot && (x.brand || "-") === brand);
+        if (already) {
+          if (exp !== "-") already.exp = exp;
+          if (code !== "-") already.code = code;
+        } else {
+          existing.activeLots.push({ lot, exp, brand, code });
+        }
+        existing.lot = existing.activeLots[0].lot;
+        existing.exp = existing.activeLots[0].exp || existing.exp;
+        if (existing.brand === "-" && brand !== "-") existing.brand = brand;
+      } else {
+        state.materials.unshift({
+          id: "m_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+          name,
+          pack: "",
+          brand,
+          code,
+          lot,
+          exp,
+          photo: "",
+          activeLots: [{ lot, exp, brand, code }]
+        });
+      }
+    });
+
+    logOperatorAction(`Caricata DDT (${globalSupplier || "Fornitore"}) → ${validRows.length} prodotti/lotti aggiunti in magazzino`);
+    closeDdtModal();
+    renderMaterialsTable();
+    renderRecipesTab();
+    loadRecipeIngredients();
+    renderAuditLog();
+    await pushToCloud();
+    alert(`✅ Caricati ${validRows.length} prodotti dalla DDT nel magazzino attivo!`);
+  }
+
+  async function archiveWarehouseLot(matId, lotIndex) {
+    const mat = state.materials.find(m => m.id === matId);
+    if (!mat || !Array.isArray(mat.activeLots)) return;
+    const target = mat.activeLots[lotIndex];
+    if (!target) return;
+
+    if (!confirm(`Vuoi segnare come ESAURITO e archiviare il lotto "${target.lot}" (${target.brand || mat.brand}) di ${mat.name}?\n\nSparirà dai lotti attivi in magazzino, ma resterà conservato nell'Archivio Storico per i controlli ASL.`)) {
+      return;
+    }
+
+    const op = state.operators[state.selectedOpIndex] || "Operatore";
+    const todayStr = new Date().toLocaleDateString("it-IT");
+
+    state.archivedLots.unshift({
+      id: "arch_" + Date.now(),
+      materialId: mat.id,
+      materialName: mat.name,
+      brand: target.brand || mat.brand,
+      code: target.code || mat.code,
+      lot: target.lot,
+      exp: target.exp || "-",
+      archivedDate: todayStr,
+      archivedBy: op
+    });
+
+    mat.activeLots.splice(lotIndex, 1);
+    if (mat.activeLots.length === 0) {
+      mat.activeLots.push({ lot: "DA SCANSIONARE", exp: "-", brand: mat.brand, code: mat.code });
+    }
+    mat.lot = mat.activeLots[0].lot;
+    mat.exp = mat.activeLots[0].exp || "-";
+
+    logOperatorAction(`Archiviato lotto esaurito "${target.lot}" di "${mat.name}" (conservato per ASL)`);
+    renderMaterialsTable();
+    renderArchivedLots();
+    loadRecipeIngredients();
+    renderAuditLog();
+    await pushToCloud();
+  }
+
+  function renderArchivedLots() {
+    const countEl = document.getElementById("archivedLotsCount");
+    const box = document.getElementById("archivedLotsList");
+    if (!box) return;
+    const list = state.archivedLots || [];
+    if (countEl) countEl.textContent = list.length + " archiviati";
+
+    if (list.length === 0) {
+      box.innerHTML = `<p style="font-size:12px; color:var(--muted);">Nessun lotto esaurito archiviato ancora.</p>`;
+      return;
+    }
+
+    box.innerHTML = list.map(a => `
+      <div style="border-bottom:1px solid var(--border); padding:6px 0; font-size:12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div>
+          <strong>${a.materialName}</strong> (${a.brand})<br/>
+          <span style="font-size:11px; color:var(--muted);">Esaurito il ${a.archivedDate} da ${a.archivedBy} · Scad: ${a.exp}</span>
+        </div>
+        <span class="lot-pill lot-archived">${a.lot}</span>
+      </div>
+    `).join("");
+  }
+
+  let replaceSemiAtIndex = null;
+
+  function openSemiModal(replaceIdx = null) {
+    replaceSemiAtIndex = replaceIdx;
+    document.getElementById("searchSemiInput").value = "";
+    document.getElementById("manualSemiName").value = "";
+    document.getElementById("manualSemiLot").value = "";
+    renderSemiList();
+    document.getElementById("semiModal").classList.remove("hidden");
+  }
+
+  function closeSemiModal() {
+    replaceSemiAtIndex = null;
+    document.getElementById("semiModal").classList.add("hidden");
+  }
+
+  function renderSemiList() {
+    const q = (document.getElementById("searchSemiInput").value || "").toLowerCase();
+    const box = document.getElementById("semiListContainer");
+    const matches = state.history.filter(h =>
+      !q || h.productName.toLowerCase().includes(q) || h.finalLot.toLowerCase().includes(q) || h.date.includes(q)
+    );
+
+    if (matches.length === 0) {
+      box.innerHTML = `<p style="font-size:12px; color:var(--muted);">Nessuna produzione interna trovata nello storico. Puoi inserirla manualmente qui sotto.</p>`;
+      return;
+    }
+
+    box.innerHTML = matches.map(h => `
+      <div class="ing-item semi-item" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div>
+          <div style="font-weight:700; font-size:13px;">${h.productName}</div>
+          <div style="font-size:11px; color:var(--muted);">Data: ${h.date} · Lotto: <strong style="color:#5b21b6; font-family:monospace;">${h.finalLot}</strong> ${h.expDate ? '· Scad: ' + h.expDate : ''}</div>
+        </div>
+        <button class="btn btn-purple btn-sm" onclick="selectHistoricalSemi('${h.id}')">Usa Lotto →</button>
+      </div>
+    `).join("");
+  }
+
+  function selectHistoricalSemi(histId) {
+    const h = state.history.find(x => x.id === histId);
+    if (!h) return;
+    const refRec = state.recipes.find(r => r.name.toLowerCase() === h.productName.toLowerCase());
+    const semiObj = {
+      id: refRec ? "semi_recipe:" + refRec.id : "semi_" + h.id,
+      isSemi: true,
+      name: h.productName,
+      pack: `Prod. interna del ${h.date}`,
+      brand: "Prod. Interna Dolce Follia",
+      code: "SEMILAV.",
+      lot: h.finalLot,
+      exp: h.expDate || "-"
+    };
+    if (replaceSemiAtIndex !== null && activeProdIngredients[replaceSemiAtIndex]) {
+      activeProdIngredients[replaceSemiAtIndex] = semiObj;
+    } else {
+      activeProdIngredients.unshift(semiObj);
+    }
+    renderProdIngredients();
+    closeSemiModal();
+  }
+
+  function confirmManualSemi() {
+    const name = document.getElementById("manualSemiName").value.trim();
+    const lot = document.getElementById("manualSemiLot").value.trim();
+    if (!name || !lot) {
+      alert("Inserisci il nome del semilavorato (es. Crema Pasticcera) e il suo Lotto Finito.");
+      return;
+    }
+    const semiObj = {
+      id: "semi_" + Date.now(),
+      isSemi: true,
+      name,
+      pack: "Semilavorato interno",
+      brand: "Prod. Interna Dolce Follia",
+      code: "SEMILAV.",
+      lot,
+      exp: "-"
+    };
+    if (replaceSemiAtIndex !== null && activeProdIngredients[replaceSemiAtIndex]) {
+      activeProdIngredients[replaceSemiAtIndex] = semiObj;
+    } else {
+      activeProdIngredients.unshift(semiObj);
+    }
+    renderProdIngredients();
+    closeSemiModal();
+  }
+
+  function filterQuickAddSelect() {
+    const q = (document.getElementById("filterQuickAddMat").value || "").toLowerCase();
+    const sel = document.getElementById("quickAddMatSelect");
+    sel.innerHTML = state.materials
+      .filter(m => !q || m.name.toLowerCase().includes(q) || m.lot.toLowerCase().includes(q) || (m.brand && m.brand.toLowerCase().includes(q)))
+      .map(m => {
+        const lotsTxt = (m.activeLots || []).map(x => `${x.lot}${x.brand && x.brand !== '-' ? ' (' + x.brand + ')' : ''}`).join(", ");
+        return `<option value="${m.id}">${m.name} [${m.brand}] — Lotti: ${lotsTxt}</option>`;
+      })
+      .join("");
+  }
+
+  function openAddIngModal() {
+    document.getElementById("filterQuickAddMat").value = "";
+    filterQuickAddSelect();
+    document.getElementById("addIngModal").classList.remove("hidden");
+  }
+
+  function closeAddIngModal() {
+    document.getElementById("addIngModal").classList.add("hidden");
+  }
+
+  function confirmAddExistingIng() {
+    const mid = document.getElementById("quickAddMatSelect").value;
+    const mat = state.materials.find(m => m.id === mid);
+    if (mat) {
+      const firstLot = (mat.activeLots && mat.activeLots[0]) ? mat.activeLots[0] : { lot: mat.lot, exp: mat.exp, brand: mat.brand, code: mat.code };
+      activeProdIngredients.push({
+        ...mat,
+        lot: firstLot.lot,
+        exp: firstLot.exp || mat.exp,
+        brand: (firstLot.brand && firstLot.brand !== "-") ? firstLot.brand : mat.brand,
+        code: (firstLot.code && firstLot.code !== "-") ? firstLot.code : mat.code
+      });
+      renderProdIngredients();
+    }
+    closeAddIngModal();
+  }
+
+  async function confirmAddNewIng() {
+    const name = document.getElementById("quickNewMatName").value.trim();
+    if (!name) return alert("Scrivi il nome dell'ingrediente.");
+    const brand = document.getElementById("quickNewMatBrand").value.trim() || "-";
+    const lot = document.getElementById("quickNewMatLot").value.trim() || "DA SCANSIONARE";
+    const newMat = {
+      id: "m_" + Date.now(),
+      name,
+      pack: "",
+      brand,
+      code: "-",
+      lot,
+      exp: "-",
+      photo: "",
+      activeLots: [{ lot, exp: "-", brand, code: "-" }]
+    };
+    state.materials.unshift(newMat);
+    activeProdIngredients.push({ ...newMat });
+    logOperatorAction(`Creato nuovo ingrediente "${name}" (Lotto: ${lot})`);
+    renderMaterialsTable();
+    renderRecipesTab();
+    renderProdIngredients();
+    renderAuditLog();
+    document.getElementById("quickNewMatName").value = "";
+    document.getElementById("quickNewMatBrand").value = "";
+    document.getElementById("quickNewMatLot").value = "";
+    closeAddIngModal();
+    await pushToCloud();
+  }
+
+  function buildProductionRecord() {
+    const rId = document.getElementById("recipeSelect").value;
+    const recipe = state.recipes.find(r => r.id === rId);
+    const dateVal = document.getElementById("prodDate").value;
+    const formattedDate = dateVal ? dateVal.split("-").reverse().join("/") : "";
+    const expVal = document.getElementById("prodExp").value;
+    const formattedExp = expVal ? expVal.split("-").reverse().join("/") : "";
+
+    return {
+      id: "prod_" + Date.now(),
+      timestamp: new Date().toISOString(),
+      operator: state.operators[state.selectedOpIndex],
+      productName: recipe ? recipe.name : "Produzione",
+      date: formattedDate,
+      finalLot: document.getElementById("finalLotInput").value.trim(),
+      qty: document.getElementById("prodQty").value.trim(),
+      expDate: formattedExp,
+      ingredients: activeProdIngredients.map(i => ({ ...i }))
+    };
+  }
+
+  async function saveProductionOnly() {
+    const rec = buildProductionRecord();
+    state.history.unshift(rec);
+    logOperatorAction(`Registrata produzione "${rec.productName}" — Lotto ${rec.finalLot}`);
+    renderHistory();
+    renderAuditLog();
+    await pushToCloud();
+    alert("✅ Produzione salvata nel Cloud! Ora questo lotto è anche richiamabile come semilavorato.");
+  }
+
+  function openLabelPreview(recordOverride = null) {
+    const rec = recordOverride || buildProductionRecord();
+    currentLabelData = rec;
+    const modalContent = document.getElementById("labelModalContent");
+    modalContent.innerHTML = buildLabelHTML(rec, "previewBarcodeSvg");
+    document.getElementById("labelPreviewModal").classList.remove("hidden");
+    renderBarcodeSVG("previewBarcodeSvg", rec.finalLot || "000000");
+  }
+
+  function closeLabelPreview() {
+    document.getElementById("labelPreviewModal").classList.add("hidden");
+  }
+
+  function buildLabelHTML(rec, svgId) {
+    const expLine = rec.expDate ? `Scad: <strong>${rec.expDate}</strong>` : `Op: <strong>${rec.operator}</strong>`;
+    return `
+      <div class="label-box-preview">
+        <div style="font-size:8pt; font-weight:800; letter-spacing:0.5px; border-bottom:1px solid #000; padding-bottom:1mm; margin-bottom:1mm;">
+          DOLCE FOLLIA — SALERNO
+        </div>
+        <div style="font-size:9.5pt; font-weight:800; text-transform:uppercase; line-height:1.15; margin-bottom:1mm;">
+          ${rec.productName}
+        </div>
+        <div style="font-size:7.5pt; margin-bottom:1mm;">
+          Prod: <strong>${rec.date}</strong> &nbsp;|&nbsp; ${expLine}
+        </div>
+        <div style="font-size:12pt; font-weight:900; font-family:monospace; letter-spacing:1px; margin:0.5mm 0;">
+          LOTTO: ${rec.finalLot}
+        </div>
+        <svg id="${svgId}" style="max-width:95%; height:26px;"></svg>
+      </div>
+    `;
+  }
+
+  function renderBarcodeSVG(svgId, value) {
+    try {
+      if (typeof JsBarcode !== "undefined") {
+        JsBarcode("#" + svgId, value || "000000", {
+          format: "CODE128",
+          width: 1.5,
+          height: 24,
+          displayValue: false,
+          margin: 0
+        });
+      }
+    } catch (e) {}
+  }
+
+  async function executePrintLabel() {
+    if (!currentLabelData) return;
+    if (!state.history.some(h => h.id === currentLabelData.id)) {
+      state.history.unshift(currentLabelData);
+      logOperatorAction(`Stampata etichetta "${currentLabelData.productName}" — Lotto ${currentLabelData.finalLot}`);
+      renderHistory();
+      renderAuditLog();
+      await pushToCloud();
+    }
+
+    document.body.classList.remove("print-mode-a4");
+    document.body.classList.add("print-mode-label");
+    document.getElementById("printLabelSheet").innerHTML = buildLabelHTML(currentLabelData, "printBarcodeSvg");
+    renderBarcodeSVG("printBarcodeSvg", currentLabelData.finalLot || "000000");
+
+    setTimeout(() => {
+      window.print();
+      setTimeout(() => {
+        document.body.classList.remove("print-mode-label");
+        document.body.classList.add("print-mode-a4");
+      }, 500);
+    }, 150);
+  }
+
+  async function saveAndPrintPDF() {
+    const rec = buildProductionRecord();
+    state.history.unshift(rec);
+    logOperatorAction(`Stampata scheda HACCP "${rec.productName}" — Lotto ${rec.finalLot}`);
+    renderHistory();
+    renderAuditLog();
+    await pushToCloud();
+
+    document.body.classList.remove("print-mode-label");
+    document.body.classList.add("print-mode-a4");
+
+    const targetRows = 12;
+    const totalTableRows = Math.max(targetRows, rec.ingredients.length);
+    const emptyCount = Math.max(0, targetRows - rec.ingredients.length);
+
+    const rowsHtml = rec.ingredients.map((ing, idx) => {
+      const displayLot = (ing.lot === "DA SCANSIONARE" || ing.lot === "DA SCEGLIERE") ? "" : ing.lot;
+      const subParts = [];
+      if (ing.pack) subParts.push(ing.pack);
+      if (ing.exp && ing.exp !== "-") subParts.push("Scad: " + ing.exp);
+      const subHtml = subParts.length > 0 ? `<div class="df-mp-sub">${subParts.join(" — ")}</div>` : "";
+
+      const rightMergedCols = idx === 0 ? `
+        <td rowspan="${totalTableRows}" class="df-final-merged-cell">${rec.qty || ""}</td>
+        <td rowspan="${totalTableRows}" class="df-final-merged-cell">${rec.expDate || ""}</td>
+        <td rowspan="${totalTableRows}" class="df-final-lot-hero">
+          <span class="df-final-lot-number">${rec.finalLot}</span>
+        </td>
+      ` : "";
+
+      return `
+        <tr>
+          <td>
+            <div class="df-mp-name">${ing.name}</div>
+            ${subHtml}
+          </td>
+          <td>${ing.brand}</td>
+          <td class="df-code-cell">${ing.code}</td>
+          <td class="df-lot-cell">${displayLot}</td>
+          ${rightMergedCols}
+        </tr>
+      `;
+    }).join("");
+
+    let emptyRowsHtml = "";
+    for (let i = 0; i < emptyCount; i++) {
+      const fallbackMerged = (rec.ingredients.length === 0 && i === 0) ? `
+        <td rowspan="${totalTableRows}" class="df-final-merged-cell">${rec.qty || ""}</td>
+        <td rowspan="${totalTableRows}" class="df-final-merged-cell">${rec.expDate || ""}</td>
+        <td rowspan="${totalTableRows}" class="df-final-lot-hero">
+          <span class="df-final-lot-number">${rec.finalLot}</span>
+        </td>
+      ` : "";
+      emptyRowsHtml += `
+        <tr class="df-empty-row">
+          <td></td><td></td><td></td><td></td>${fallbackMerged}
+        </tr>
+      `;
+    }
+
+    const printEl = document.getElementById("printSheet");
+    if (rec.ingredients.length > 12) {
+      printEl.classList.add("df-compact");
+    } else {
+      printEl.classList.remove("df-compact");
+    }
+
+    printEl.innerHTML = `
+      <div class="df-top-grid">
+        <div class="df-top-left">
+          <div style="font-size:13pt; font-weight:800; color:#1e293b;">DOLCE FOLLIA</div>
+          <div style="font-size:9pt; font-weight:700; color:#334155; margin-top:1px;">di Adinolfi Giovanni</div>
+          <div style="font-size:8.4pt; color:#4b5563; margin-top:1px;">Via Posidonia 129/131 — Salerno</div>
+        </div>
+        <div class="df-top-right">
+          <div class="df-mod-header">MODULISTICA REGISTRAZIONE HACCP</div>
+          <table class="df-mod-meta">
+            <tr>
+              <td>
+                <span style="color:#64748b;">Data di emissione:</span><br/>
+                <strong>26/03/2018</strong><br/>
+                <span style="color:#64748b;">N° Revisione:</span><br/>
+                <strong>00 del 06/03/18</strong>
+              </td>
+              <td>
+                <span style="color:#64748b;">Numero Pagina:</span><br/>
+                <strong>1</strong><br/>
+                <span style="color:#64748b;">N° Edizione:</span><br/>
+                <strong>00</strong>
+              </td>
+            </tr>
+          </table>
+        </div>
+      </div>
+
+      <div class="df-banner">
+        <div class="df-banner-main">PIANO DI AUTOCONTROLLO</div>
+        <div class="df-banner-sub">Scheda Lavorazione</div>
+      </div>
+
+      <div class="df-prod-bar">
+        <div class="df-prod-cell">
+          Prodotto: &nbsp;<strong style="font-size:10.8pt; text-transform:uppercase;">${rec.productName}</strong>
+        </div>
+        <div class="df-prod-cell">
+          Lavorazione del giorno: &nbsp;<strong style="font-size:10.5pt;">${rec.date}</strong>
+        </div>
+      </div>
+
+      <table class="df-main-table">
+        <thead>
+          <tr>
+            <th rowspan="2" style="width:26%;">PRODOTTO</th>
+            <th colspan="3">LOTTO MATERIE PRIME</th>
+            <th colspan="3">DATI PRODOTTO FINITO</th>
+          </tr>
+          <tr>
+            <th style="width:14%;">Marca</th>
+            <th style="width:17%;">Cod. Art / EAN</th>
+            <th style="width:14%;">Lotto</th>
+            <th style="width:8%;">Qt.<br/>prod.</th>
+            <th style="width:9%;">Data<br/>scad.</th>
+            <th style="width:12%; background:#dbeafe; color:#0f172a;">LOTTO FINALE</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+          ${emptyRowsHtml}
+        </tbody>
+      </table>
+
+      <div class="df-sign-box">
+        <div><strong>Firma Resp. Produzione</strong> (al termine dell'attività): <span style="font-size:8.2pt; color:#4b5563;">[${rec.operator}]</span></div>
+        <div style="text-align:right; color:#4b5563;">Verificato<br/>HACCP</div>
+      </div>
+
+      <div class="df-page-footer">
+        <div>Dolce Follia — Piano di Autocontrollo HACCP</div>
+        <div>Pagina 1 di 1</div>
+      </div>
+    `;
+
+    setTimeout(() => window.print(), 150);
+  }
+
+  function quickPhotoAndCatalog() {
+    currentPhotoDataUrl = "";
+    document.getElementById("matPhotoPreview").style.display = "none";
+    ["matName", "matBrand", "matCode", "matLot", "matExp", "matPhoto"].forEach(id => document.getElementById(id).value = "");
+    document.getElementById("matPhoto").click();
+    setTimeout(() => document.getElementById("matName").focus(), 400);
+  }
+
+  function prepareAddSecondLot(matId) {
+    const mat = state.materials.find(m => m.id === matId);
+    if (!mat) return;
+    document.getElementById("matName").value = mat.name;
+    document.getElementById("matBrand").value = "";
+    document.getElementById("matCode").value = mat.code === "-" ? "" : mat.code.replace(/<br\/>/g, " / ");
+    document.getElementById("matLot").value = "";
+    document.getElementById("matExp").value = "";
+    if (mat.photo) {
+      currentPhotoDataUrl = mat.photo;
+      const prev = document.getElementById("matPhotoPreview");
+      prev.src = mat.photo;
+      prev.style.display = "block";
+    } else {
+      currentPhotoDataUrl = "";
+      document.getElementById("matPhotoPreview").style.display = "none";
+    }
+    document.getElementById("materialFormCard").scrollIntoView({ behavior: "smooth" });
+    setTimeout(() => document.getElementById("matLot").focus(), 300);
+  }
+
+  function previewPhoto(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxW = 420;
+        const scale = Math.min(1, maxW / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        currentPhotoDataUrl = canvas.toDataURL("image/jpeg", 0.65);
+        const prev = document.getElementById("matPhotoPreview");
+        prev.src = currentPhotoDataUrl;
+        prev.style.display = "block";
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function saveMaterialLot() {
+    const name = document.getElementById("matName").value.trim();
+    const lot = document.getElementById("matLot").value.trim();
+    const exp = document.getElementById("matExp").value.trim() || "-";
+    const brandInput = document.getElementById("matBrand").value.trim();
+    if (!name || !lot) {
+      alert("Inserisci almeno il nome del prodotto e il Lotto Effettivo.");
+      return;
+    }
+    const cleanCode = document.getElementById("matCode").value.trim();
+    const existing = state.materials.find(m => m.name.toLowerCase() === name.toLowerCase() || (cleanCode && cleanCode !== "-" && m.code && m.code.includes(cleanCode)));
+    if (existing) {
+      existing.name = name;
+      const lotBrand = brandInput || existing.brand || "-";
+      const lotCode = cleanCode || existing.code || "-";
+      if (!Array.isArray(existing.activeLots)) existing.activeLots = [];
+      existing.activeLots = existing.activeLots.filter(x => x.lot !== "DA SCANSIONARE");
+      const alreadyHasLot = existing.activeLots.find(x => x.lot === lot && (x.brand || "-") === lotBrand);
+      if (alreadyHasLot) {
+        if (exp !== "-") alreadyHasLot.exp = exp;
+        if (lotCode !== "-") alreadyHasLot.code = lotCode;
+      } else {
+        existing.activeLots.push({ lot, exp, brand: lotBrand, code: lotCode });
+      }
+      existing.lot = existing.activeLots[0].lot;
+      existing.exp = existing.activeLots[0].exp || existing.exp;
+      if (existing.brand === "-" && lotBrand !== "-") existing.brand = lotBrand;
+      if (currentPhotoDataUrl) existing.photo = currentPhotoDataUrl;
+      logOperatorAction(`Aggiunto lotto "${lot}" (${lotBrand}) a "${existing.name}"`);
+    } else {
+      const lotBrand = brandInput || "-";
+      const lotCode = cleanCode || "-";
+      state.materials.unshift({
+        id: "m_" + Date.now(),
+        name,
+        pack: "",
+        brand: lotBrand,
+        code: lotCode,
+        lot,
+        exp,
+        photo: currentPhotoDataUrl,
+        activeLots: [{ lot, exp, brand: lotBrand, code: lotCode }]
+      });
+      logOperatorAction(`Censito nuovo prodotto "${name}" → Lotto ${lot}`);
+    }
+    currentPhotoDataUrl = "";
+    document.getElementById("matPhotoPreview").style.display = "none";
+    ["matName", "matBrand", "matCode", "matLot", "matExp", "matPhoto"].forEach(id => document.getElementById(id).value = "");
+    renderMaterialsTable();
+    renderRecipesTab();
+    loadRecipeIngredients();
+    renderAuditLog();
+    await pushToCloud();
+    alert("✅ Lotto aggiunto al magazzino attivo!");
+  }
+
+  function renderMaterialsTable() {
+    const countEl = document.getElementById("matCountBadge");
+    if (countEl) countEl.textContent = state.materials.length;
+    const q = (document.getElementById("searchMatInput")?.value || "").toLowerCase();
+    const tbody = document.querySelector("#materialsTable tbody");
+    tbody.innerHTML = "";
+    state.materials.filter(m => {
+      if (!q) return true;
+      const inLots = (m.activeLots || []).some(x =>
+        x.lot.toLowerCase().includes(q) || (x.brand && x.brand.toLowerCase().includes(q))
+      );
+      return m.name.toLowerCase().includes(q) || inLots || (m.code && m.code.toLowerCase().includes(q)) || (m.brand && m.brand.toLowerCase().includes(q));
+    }).forEach(m => {
+      const tr = document.createElement("tr");
+      const photoHtml = m.photo ? `<a href="${m.photo}" target="_blank" style="text-decoration:none; margin-right:4px;">🖼️</a>` : "";
+      const lots = Array.isArray(m.activeLots) ? m.activeLots : [{ lot: m.lot, exp: m.exp, brand: m.brand, code: m.code }];
+
+      const lotsHtml = lots.map((lObj, lIdx) => {
+        const isMissing = lObj.lot === "DA SCANSIONARE";
+        if (isMissing) {
+          return `<span class="lot-pill lot-missing">DA SCANSIONARE</span>`;
+        }
+        const bText = (lObj.brand && lObj.brand !== "-") ? lObj.brand : (m.brand !== "-" ? m.brand : "");
+        return `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:4px; background:#f0f9ff; border:1px solid #bae6fd; padding:3px 6px; border-radius:6px;">
+            <div>
+              <strong style="font-family:monospace; color:#0369a1;">${lObj.lot}</strong>
+              ${bText ? `<div style="font-size:10px; font-weight:700; color:#1e293b;">${bText}</div>` : ""}
+              ${lObj.exp && lObj.exp !== "-" ? `<div style="font-size:10px; color:#64748b;">Scad: ${lObj.exp}</div>` : ""}
+            </div>
+            <button class="btn btn-danger btn-sm" style="padding:3px 6px; font-size:10px;" onclick="archiveWarehouseLot('${m.id}', ${lIdx})" title="Lotto esaurito: sposta in archivio storico ASL">🗑️ Esaurito</button>
+          </div>
+        `;
+      }).join("");
+
+      tr.innerHTML = `
+        <td><strong>${m.name}</strong></td>
+        <td>${m.brand}<br/><span style="font-size:10px;color:#64748b;font-family:monospace;">${m.code.replace(/<br\/>/g, ' / ')}</span></td>
+        <td>${lotsHtml}</td>
+        <td>
+          ${photoHtml}
+          <button class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" onclick="prepareAddSecondLot('${m.id}')" title="Aggiungi un secondo lotto o marca">+ Lotto</button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderRecipeCheckboxes() {
+    const q = (document.getElementById("filterRecipeMatInput")?.value || "").toLowerCase();
+    const box = document.getElementById("recipeBuilderCheckboxes");
+    if (!box) return;
+    const previouslyChecked = new Set(Array.from(box.querySelectorAll("input:checked")).map(c => c.value));
+
+    const semiHtml = state.recipes
+      .filter(r => !q || r.name.toLowerCase().includes(q))
+      .map(r => {
+        const val = "semi_recipe:" + r.id;
+        return `
+          <label style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:600; color:#5b21b6; background:#f5f3ff; margin-bottom:6px; padding:5px; border-radius:6px;">
+            <span style="display:flex; align-items:center; gap:8px;">
+              <input type="checkbox" value="${val}" ${previouslyChecked.has(val) ? "checked" : ""} style="width:auto; margin:0;" />
+              <span>🍰 [Semilavorato] ${r.name}</span>
+            </span>
+            <span class="semi-badge">INTERNO</span>
+          </label>
+        `;
+      }).join("");
+
+    const matHtml = state.materials
+      .filter(m => !q || m.name.toLowerCase().includes(q) || (m.brand && m.brand.toLowerCase().includes(q)))
+      .map(m => {
+        const lotsTxt = (m.activeLots || []).map(x => x.lot).join(" / ");
+        return `
+          <label style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:500; color:var(--text); margin-bottom:6px; padding:4px; border-bottom:1px solid #f1f5f9;">
+            <span style="display:flex; align-items:center; gap:8px;">
+              <input type="checkbox" value="${m.id}" ${previouslyChecked.has(m.id) ? "checked" : ""} style="width:auto; margin:0;" />
+              <span>${m.name} ${m.photo ? "🖼️" : ""}</span>
+            </span>
+            <span class="lot-pill ${lotsTxt === 'DA SCANSIONARE' ? 'lot-missing' : ''}" style="font-size:10px;">${lotsTxt}</span>
+          </label>
+        `;
+      }).join("");
+
+    box.innerHTML = semiHtml + matHtml;
+  }
+
+  function renderRecipesTab() {
+    document.getElementById("recipeCountBadge").textContent = state.recipes.length;
+    renderRecipeCheckboxes();
+
+    const list = document.getElementById("recipesList");
+    list.innerHTML = state.recipes.map(r => {
+      const names = r.materialIds.map(id => {
+        if (id.startsWith("semi_recipe:")) {
+          const ref = state.recipes.find(x => x.id === id.replace("semi_recipe:", ""));
+          return ref ? `🍰 ${ref.name}` : "🍰 Semilavorato";
+        }
+        return (state.materials.find(m => m.id === id) || {}).name;
+      }).filter(Boolean);
+      return `
+        <div class="ing-item">
+          <div class="ing-header">
+            <strong>${r.name}</strong>
+            <button class="btn btn-outline btn-sm" onclick="selectRecipeAndGo('${r.id}')">Usa Ora →</button>
+          </div>
+          <div class="ing-meta">${names.join(" • ")}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function selectRecipeAndGo(rId) {
+    document.getElementById("recipeSelect").value = rId;
+    loadRecipeIngredients();
+    switchTab("tab-prod", document.querySelector("nav button"));
+  }
+
+  async function createNewRecipe() {
+    const name = document.getElementById("newRecipeName").value.trim();
+    const checked = Array.from(document.querySelectorAll("#recipeBuilderCheckboxes input:checked")).map(c => c.value);
+    if (!name || checked.length === 0) {
+      alert("Inserisci il nome del prodotto e seleziona almeno un ingrediente o semilavorato.");
+      return;
+    }
+    state.recipes.unshift({ id: "r_" + Date.now(), name, materialIds: checked });
+    document.getElementById("newRecipeName").value = "";
+    logOperatorAction(`Creata nuova ricetta "${name}" (${checked.length} componenti)`);
+    renderRecipeSelect();
+    renderRecipesTab();
+    renderAuditLog();
+    await pushToCloud();
+    alert("✅ Ricetta '" + name + "' salvata nel Cloud per tutti!");
+  }
+
+  function renderHistory() {
+    const q = (document.getElementById("searchLotInput").value || "").toLowerCase();
+    const container = document.getElementById("historyList");
+    const filtered = state.history.filter(h => {
+      if (!q) return true;
+      const inHeader = h.finalLot.toLowerCase().includes(q) || h.productName.toLowerCase().includes(q) || h.operator.toLowerCase().includes(q);
+      const inIng = h.ingredients.some(i => i.lot.toLowerCase().includes(q) || i.name.toLowerCase().includes(q));
+      return inHeader || inIng;
+    });
+
+    if (filtered.length === 0) {
+      container.innerHTML = `<p style="font-size:13px; color:var(--muted);">Nessuna produzione registrata trovata.</p>`;
+      return;
+    }
+
+    container.innerHTML = filtered.map((h, idx) => `
+      <div class="ing-item">
+        <div class="ing-header">
+          <strong>${h.productName}</strong>
+          <div style="display:flex; gap:4px; align-items:center;">
+            <span class="lot-pill" style="background:#fef3c7; color:#92400e;">LOTTO: ${h.finalLot}</span>
+            <button class="btn btn-dark btn-sm" onclick="openLabelPreview(state.history[${idx}])" title="Stampa etichetta">🏷️</button>
+          </div>
+        </div>
+        <div class="ing-meta">Data: ${h.date} · Operatore: <strong>${h.operator}</strong> · Qt: ${h.qty || "-"}</div>
+        <div style="font-size:11px; margin-top:6px; color:#334155;">
+          ${h.ingredients.map(i => `• ${i.name} (${i.brand || "-"}): <strong>${i.lot}</strong>`).join("<br/>")}
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function renderAuditLog() {
+    const el = document.getElementById("auditLogList");
+    if (!el) return;
+    if (!state.auditLog || state.auditLog.length === 0) {
+      el.innerHTML = `<p style="font-size:12px; color:var(--muted);">Nessuna attività registrata ancora.</p>`;
+      return;
+    }
+    el.innerHTML = state.auditLog.map(item => `
+      <div style="border-bottom:1px solid var(--border); padding:6px 0; font-size:12px;">
+        <span style="color:var(--muted); font-family:monospace;">${item.ts}</span> —
+        <strong>👨‍🍳 ${item.op}</strong>: ${item.action}
+      </div>
+    `).join("");
+  }
+
+  function exportIncrementalCSV() {
+    if (state.history.length === 0) {
+      alert("Registra prima almeno una produzione per generare il file incrementale.");
+      return;
+    }
+    const headers = [
+      "Data_Lavorazione", "Operatore", "Prodotto_Finito", "Lotto_Prodotto_Finito",
+      "Quantita_Prodotta", "Scadenza_Prodotto_Finito", "Materia_Prima_o_Semilavorato", "Marca",
+      "Codice_Articolo_EAN", "Lotto_Ingrediente", "Scadenza_Ingrediente"
+    ];
+    const rows = [headers.join(";")];
+    state.history.forEach(h => {
+      h.ingredients.forEach(ing => {
+        rows.push([
+          h.date, h.operator, h.productName, h.finalLot,
+          h.qty || "", h.expDate || "", ing.name, ing.brand,
+          ing.code.replace(/<br\/>/g, ' / '), ing.lot, ing.exp
+        ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(";"));
+      });
+    });
+
+    const csvContent = "\uFEFF" + rows.join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Registro_Incrementale_Lotti_DolceFollia.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportBackupJSON() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Backup_Cloud_DolceFollia.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const TOUR_SLIDES = [
+    {
+      step: "Passo 1 di 6 — Seleziona il tuo nome",
+      title: "👨‍🍳 Chi sta lavorando in turno?",
+      desc: "Appena apri l'app, tocca il tuo nome in alto (Cristian, Hansser o Michele). In questo modo la firma HACCP e lo storico delle modifiche registrano chi ha eseguito la lavorazione.",
+      mockup: `
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px;">
+          <div style="padding:10px; border:2px solid #b45309; background:#fef3c7; border-radius:8px; text-align:center; font-weight:700; font-size:12px;">👨‍🍳 Cristian</div>
+          <div style="padding:10px; border:1px solid #cbd5e1; background:#fff; border-radius:8px; text-align:center; font-weight:700; font-size:12px;">👨‍🍳 Hansser</div>
+          <div style="padding:10px; border:1px solid #cbd5e1; background:#fff; border-radius:8px; text-align:center; font-weight:700; font-size:12px;">👨‍🍳 Michele</div>
+        </div>
+      `
+    },
+    {
+      step: "Passo 2 di 6 — Scegli Ricetta e Lotto Finale",
+      title: "📋 Seleziona la lavorazione del giorno",
+      desc: "Scegli il prodotto dal menu a tendina (es. Pan di Spagna Bianco). Il Lotto Finale viene generato in automatico con la data odierna. Se fai più lotti dello stesso prodotto nello stesso giorno, premi +1.",
+      mockup: `
+        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-size:12px;">
+          <div style="color:#64748b; font-size:11px;">Prodotto da realizzare</div>
+          <div style="font-weight:700; padding:6px; border:1px solid #cbd5e1; border-radius:6px; margin:4px 0 8px;">PAN DI SPAGNA BIANCO</div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span>Lotto Finale: <strong style="font-family:monospace; font-size:14px; color:#b45309;">121226</strong></span>
+            <span style="background:#f1f5f9; border:1px solid #94a3b8; padding:3px 8px; border-radius:6px; font-weight:700;">+1</span>
+          </div>
+        </div>
+      `
+    },
+    {
+      step: "Passo 3 di 6 — Carica DDT da Foto",
+      title: "📄 Arriva merce? Scatta una foto alla DDT",
+      desc: "Vai in 'Lotti Ingresso' e premi 'Carica DDT da Foto'. L'app estrae automaticamente fornitore, articoli e lotti dalla bolla e li carica tutti insieme nel magazzino!",
+      mockup: `
+        <div style="background:#f0f9ff; border:1px solid #7dd3fc; border-radius:8px; padding:10px; font-size:12px;">
+          <div style="font-weight:700; color:#0369a1;">📄 DDT Agrovo / Saima — 4 prodotti riconosciuti</div>
+          <div style="color:#0c4a6e; margin-top:4px;">✅ Caricati in magazzino con lotti e scadenze!</div>
+        </div>
+      `
+    },
+    {
+      step: "Passo 4 di 6 — Scelta Multi-Lotto & Marca",
+      title: "📦 Scegli tra più lotti o fornitori diversi",
+      desc: "Se in magazzino hai due lotti o due marche diverse dello stesso ingrediente, usa il menu verde nella scheda di produzione per selezionare esattamente quello che stai aprendo.",
+      mockup: `
+        <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:8px; padding:10px; font-size:12px;">
+          <div style="color:#166534; font-weight:700; margin-bottom:4px;">📦 2 lotti / marche in magazzino:</div>
+          <div style="background:#fff; border:1px solid #cbd5e1; padding:6px; border-radius:6px; font-weight:700;">
+            ▼ Lotto: 310727 — Molino Pasini (Scad: 31/07/2027)
+          </div>
+        </div>
+      `
+    },
+    {
+      step: "Passo 5 di 6 — Archivia i Lotti Finiti",
+      title: "🗑️ Lotto esaurito? Archivialo senza perdere i dati",
+      desc: "Quando un sacco o un secchiello finisce, vai in 'Lotti Ingresso' e premi '🗑️ Esaurito'. Sparirà dai lotti attivi del magazzino, ma resterà conservato nell'Archivio Storico per eventuali controlli ASL.",
+      mockup: `
+        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-size:12px; display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <strong>Farina 00 Torta</strong><br/>
+            <span style="font-family:monospace; color:#0369a1; font-weight:700;">Lotto: 310727</span>
+          </div>
+          <span style="background:#fee2e2; color:#b91c1c; padding:5px 8px; border-radius:6px; font-weight:700; font-size:11px;">🗑️ Esaurito</span>
+        </div>
+      `
+    },
+    {
+      step: "Passo 6 di 6 — Stampa Scheda HACCP ed Etichetta",
+      title: "🖨️ Stampa 1 Pagina A4 + Etichetta Adesiva",
+      desc: "Premi 'Registra Produzione & Stampa Scheda HACCP' per stampare il modulo ufficiale su 1 foglio A4, e 'Stampa Etichetta Adesiva Lotto' per attaccare il codice a barre sul contenitore!",
+      mockup: `
+        <div style="background:#fef3c7; border:1px solid #f59e0b; border-radius:8px; padding:10px; text-align:center; font-size:12px;">
+          <div style="font-weight:800; color:#92400e;">🖨️ Scheda HACCP A4 (1 Pagina) + 🏷️ Etichetta 62×29mm</div>
+        </div>
+      `
+    }
+  ];
+
+  function openVideoTour() {
+    tourStep = 0;
+    renderTourSlide();
+    document.getElementById("videoTourModal").classList.remove("hidden");
+  }
+
+  function closeVideoTour() {
+    document.getElementById("videoTourModal").classList.add("hidden");
+  }
+
+  function stepVideoTour(delta) {
+    tourStep += delta;
+    if (tourStep < 0) tourStep = 0;
+    if (tourStep >= TOUR_SLIDES.length) {
+      closeVideoTour();
+      return;
+    }
+    renderTourSlide();
+  }
+
+  function renderTourSlide() {
+    const s = TOUR_SLIDES[tourStep];
+    document.getElementById("tourSlideContainer").innerHTML = `
+      <div class="tour-screen">
+        <div>
+          <div style="font-size:11px; font-weight:700; color:#6d28d9; text-transform:uppercase;">${s.step}</div>
+          <h3 style="margin:4px 0 8px 0; font-size:16px; color:#0f172a;">${s.title}</h3>
+          <p style="font-size:13px; color:#334155; line-height:1.45; margin:0 0 12px 0;">${s.desc}</p>
+        </div>
+        ${s.mockup}
+      </div>
+    `;
+    document.getElementById("tourDots").innerHTML = TOUR_SLIDES.map((_, i) =>
+      `<span class="tour-dot ${i === tourStep ? 'active' : ''}"></span>`
+    ).join("");
+    document.getElementById("tourPrevBtn").disabled = tourStep === 0;
+    document.getElementById("tourNextBtn").textContent = tourStep === TOUR_SLIDES.length - 1 ? "✅ Fine Tour" : "Avanti →";
+  }
+
+  function parseGS1(raw) {
+    const clean = raw.trim();
+    let code = clean;
+    let lot = "";
+    let exp = "";
+
+    const gtinMatch = clean.match(/\(?01\)?(\d{14})/);
+    const expMatch = clean.match(/\(?(?:15|17)\)?(\d{6})/);
+    const lotMatch = clean.match(/\(?10\)?([^\(\x1d]+)/);
+
+    if (gtinMatch) code = gtinMatch[1];
+    if (expMatch) {
+      const yymmdd = expMatch[1];
+      exp = `${yymmdd.slice(4,6)}/${yymmdd.slice(2,4)}/20${yymmdd.slice(0,2)}`;
+    }
+    if (lotMatch) {
+      lot = lotMatch[1].trim();
+    }
+    return { code, lot, exp };
+  }
+
+  async function openScanner(target, idx = null) {
+    scanTarget = target;
+    scanTargetIndex = idx;
+    const modal = document.getElementById("cameraModal");
+    const status = document.getElementById("scanStatus");
+    modal.classList.remove("hidden");
+    status.textContent = "Avvio fotocamera posteriore...";
+
+    try {
+      if (typeof ZXing !== "undefined" && ZXing.BrowserMultiFormatReader) {
+        zxingReader = new ZXing.BrowserMultiFormatReader();
+        const devices = await zxingReader.listVideoInputDevices();
+        let selectedDeviceId = undefined;
+        if (devices && devices.length > 0) {
+          const backCam = devices.find(d => /back|rear|environment|posteriore/i.test(d.label));
+          selectedDeviceId = backCam ? backCam.deviceId : devices[devices.length - 1].deviceId;
+        }
+        status.textContent = "Inquadra la linea rossa sul codice a barre...";
+        await zxingReader.decodeFromVideoDevice(selectedDeviceId, "cameraVideo", (result, err) => {
+          if (result) {
+            handleScannedValue(result.getText());
+          }
+        });
+      } else {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        const video = document.getElementById("cameraVideo");
+        video.srcObject = stream;
+        status.textContent = "Fotocamera attiva: usa 'Scatta Foto' qui sotto se non rileva in automatico.";
+      }
+    } catch (err) {
+      status.textContent = "Consenti l'accesso alla fotocamera su Safari o usa 'Scatta Foto' qui sotto.";
+    }
+  }
+
+  async function decodeBarcodeFromPhoto(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const status = document.getElementById("scanStatus");
+    status.textContent = "Analisi foto del codice a barre in corso...";
+    const url = URL.createObjectURL(file);
+    try {
+      if (typeof ZXing !== "undefined" && ZXing.BrowserMultiFormatReader) {
+        const reader = new ZXing.BrowserMultiFormatReader();
+        const res = await reader.decodeFromImageUrl(url);
+        if (res) {
+          handleScannedValue(res.getText());
+          return;
+        }
+      }
+      alert("Codice a barre non trovato nella foto: prova ad avvicinarti di più o inserisci il lotto a mano.");
+    } catch (e) {
+      alert("Nessun codice a barre leggibile rilevato nella foto.");
+    } finally {
+      URL.revokeObjectURL(url);
+      input.value = "";
+    }
+  }
+
+  function closeLinkBarcodeModal() {
+    pendingLinkInfo = null;
+    document.getElementById("linkBarcodeModal").classList.add("hidden");
+  }
+
+  async function confirmLinkBarcodeLot() {
+    if (!pendingLinkInfo) return;
+    const realLot = document.getElementById("linkRealLot").value.trim();
+    const realExp = document.getElementById("linkRealExp").value.trim();
+    if (!realLot) {
+      alert("Inserisci il Lotto Effettivo stampato sulla confezione.");
+      return;
+    }
+
+    const { idx, eanCode } = pendingLinkInfo;
+    const ing = activeProdIngredients[idx];
+    ing.code = eanCode;
+    ing.lot = realLot;
+    if (realExp) ing.exp = realExp;
+
+    const master = state.materials.find(m => m.id === ing.id);
+    if (master) {
+      master.code = eanCode;
+      if (!Array.isArray(master.activeLots)) master.activeLots = [];
+      master.activeLots = master.activeLots.filter(x => x.lot !== "DA SCANSIONARE");
+      if (!master.activeLots.some(x => x.lot === realLot)) {
+        master.activeLots.unshift({ lot: realLot, exp: realExp || "-", brand: master.brand, code: eanCode });
+      }
+      master.lot = master.activeLots[0].lot;
+      if (realExp) master.exp = realExp;
+    }
+
+    logOperatorAction(`Collegato EAN ${eanCode} di "${ing.name}" al Lotto Effettivo ${realLot}`);
+    closeLinkBarcodeModal();
+    renderMaterialsTable();
+    renderProdIngredients();
+    renderAuditLog();
+    await pushToCloud();
+    alert(`✅ Collegamento salvato!\nDa ora scansionando ${eanCode} uscirà subito il Lotto: ${realLot}`);
+  }
+
+  async function handleScannedValue(rawVal) {
+    closeScanner();
+    const parsed = parseGS1(rawVal);
+
+    if (scanTarget === "prod" && scanTargetIndex !== null) {
+      const currentIng = activeProdIngredients[scanTargetIndex];
+      const matchedMat = state.materials.find(m => m.code && m.code !== "-" && m.code.includes(parsed.code));
+
+      if (parsed.lot) {
+        currentIng.lot = parsed.lot;
+        if (parsed.exp) currentIng.exp = parsed.exp;
+        if (parsed.code) currentIng.code = parsed.code;
+        await updateProdIngLot(scanTargetIndex, parsed.lot);
+        renderProdIngredients();
+        alert(`📷 Lotto GS1 letto!\nProdotto: ${currentIng.name}\nLotto Effettivo: ${parsed.lot}`);
+        return;
+      }
+
+      if (matchedMat && matchedMat.lot && matchedMat.lot !== "DA SCANSIONARE" && matchedMat.lot !== parsed.code) {
+        currentIng.lot = matchedMat.lot;
+        currentIng.code = parsed.code;
+        if (matchedMat.exp && matchedMat.exp !== "-") currentIng.exp = matchedMat.exp;
+        if (matchedMat.brand && matchedMat.brand !== "-") currentIng.brand = matchedMat.brand;
+        await updateProdIngLot(scanTargetIndex, matchedMat.lot);
+        renderProdIngredients();
+        alert(`✅ Riconosciuto dal Catalogo!\nProdotto: ${matchedMat.name}\nLotto Effettivo: ${matchedMat.lot}`);
+        return;
+      }
+
+      pendingLinkInfo = { idx: scanTargetIndex, eanCode: parsed.code };
+      document.getElementById("scannedEanDisplay").textContent = parsed.code;
+      document.getElementById("linkMatName").value = currentIng.name;
+      document.getElementById("linkRealLot").value = "";
+      document.getElementById("linkRealExp").value = currentIng.exp !== "-" ? currentIng.exp : "";
+      document.getElementById("linkBarcodeModal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("linkRealLot").focus(), 200);
+
+    } else if (scanTarget === "magazzino") {
+      if (parsed.code) document.getElementById("matCode").value = parsed.code;
+      if (parsed.lot) document.getElementById("matLot").value = parsed.lot;
+      if (parsed.exp) document.getElementById("matExp").value = parsed.exp;
+      const matchedMat = state.materials.find(m => m.code && m.code !== "-" && m.code.includes(parsed.code));
+      if (matchedMat) {
+        if (!document.getElementById("matName").value) document.getElementById("matName").value = matchedMat.name;
+        if (!document.getElementById("matBrand").value && matchedMat.brand !== "-") document.getElementById("matBrand").value = matchedMat.brand;
+      }
+      alert("📷 Codice EAN letto: " + parsed.code + "\nOra scrivi il nuovo Lotto da aggiungere al magazzino e premi Salva!");
+    }
+  }
+
+  function closeScanner() {
+    if (zxingReader) {
+      try { zxingReader.reset(); } catch (e) {}
+      zxingReader = null;
+    }
+    const video = document.getElementById("cameraVideo");
+    if (video && video.srcObject) {
+      video.srcObject.getTracks().forEach(t => t.stop());
+      video.srcObject = null;
+    }
+    document.getElementById("cameraModal").classList.add("hidden");
+  }
+
+  init();
+</script>
+</body>
+</html>
