@@ -47,20 +47,6 @@
       gap: 8px;
       box-shadow: 0 2px 6px rgba(0,0,0,0.15);
     }
-    .header-brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .header-logo {
-      height: 36px;
-      width: auto;
-      max-width: 72px;
-      object-fit: contain;
-      border-radius: 6px;
-      background: #fff;
-      padding: 2px;
-    }
     header h1 { font-size: 15px; margin: 0; letter-spacing: 0.3px; }
     header .sub { font-size: 11px; color: #cbd5e1; margin-top: 2px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .sync-pill {
@@ -134,7 +120,7 @@
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-accent { background: var(--accent); color: #fff; }
     .btn-success { background: var(--success); color: #fff; }
-    .btn-dark { background: #0f172a; color: #fff; }
+    .btn-dark { background: #0f172a; color: #ffffff; }
     .btn-purple { background: #6d28d9; color: #fff; }
     .btn-blue { background: #0369a1; color: #fff; }
     .btn-outline { background: #fff; color: var(--primary); border: 1.5px solid var(--primary); }
@@ -553,8 +539,8 @@
 <body class="print-mode-a4">
 
 <header>
-  <div class="header-brand">
-    <img id="appHeaderLogo" src="logo_dolce_follia" class="header-logo" alt="Logo Dolce Follia" onerror="tryNextLogoExt(this)" />
+  <div style="display:flex; align-items:center; gap:9px;">
+    <img src="logo_dolce_follia" onerror="this.src='logo_dolce_follia.png'; this.onerror=function(){this.style.display='none';};" alt="Dolce Follia" style="height:36px; width:auto; border-radius:6px; background:#fff; padding:2px;" />
     <div>
       <h1>DOLCE FOLLIA — Laboratorio</h1>
       <div class="sub">
@@ -581,7 +567,7 @@
     <div class="card">
       <div class="card-title">
         <span>2. Prodotto / Ricetta & Lotto Finale</span>
-        <button class="btn btn-outline btn-sm" onclick="startNewProductionForm()">✨ Nuova Produzione</button>
+        <button class="btn btn-dark btn-sm" onclick="startNewProductionForm()">✨ Nuova Produzione</button>
       </div>
       <label>Prodotto da realizzare (<span id="topRecipeCount">25</span> ricette pronte)</label>
       <select id="recipeSelect" onchange="loadRecipeIngredients()"></select>
@@ -617,7 +603,7 @@
         <span>3. Ingredienti & Semilavorati Interni</span>
         <div style="display:flex; gap:4px; flex-wrap:wrap;">
           <button class="btn btn-purple btn-sm" onclick="openSemiModal()">🍰 + Semilavorato Interno</button>
-          <button class="btn btn-outline btn-sm" onclick="openAddIngModal()">+ Materia Prima</button>
+          <button class="btn btn-dark btn-sm" onclick="openAddIngModal()">+ Materia Prima</button>
           <button class="btn btn-primary btn-sm" onclick="saveCurrentRecipeChanges()">💾 Salva Ricetta</button>
         </div>
       </div>
@@ -638,7 +624,7 @@
         <button class="btn btn-dark" onclick="openLabelPreview()" style="font-size:13px;">
           🏷️ Etichetta Adesiva Lotto
         </button>
-        <button class="btn btn-outline" onclick="saveProductionOnly()" style="font-size:13px;">
+        <button class="btn btn-dark" onclick="saveProductionOnly()" style="font-size:13px;">
           💾 Salva solo nello Storico
         </button>
       </div>
@@ -994,27 +980,6 @@
   const CLOUD_ROW_ID = "dolce_follia_main";
 
   const DEFAULT_OPERATORS = ["Cristian", "Hansser", "Michele"];
-
-  const LOGO_CANDIDATES = [
-    "logo_dolce_follia",
-    "logo_dolce_follia.png",
-    "logo_dolce_follia.jpg",
-    "logo_dolce_follia.jpeg",
-    "logo_dolce_follia.webp"
-  ];
-  let resolvedLogoSrc = "logo_dolce_follia";
-
-  function tryNextLogoExt(imgEl) {
-    const idx = parseInt(imgEl.dataset.tryIdx || "0", 10) + 1;
-    if (idx < LOGO_CANDIDATES.length) {
-      imgEl.dataset.tryIdx = String(idx);
-      resolvedLogoSrc = LOGO_CANDIDATES[idx];
-      imgEl.src = resolvedLogoSrc;
-    } else {
-      imgEl.style.display = "none";
-      resolvedLogoSrc = "";
-    }
-  }
 
   const VERIFIED_AND_AGROVO_LOTS = [
     { id: "m_granella_nocciole", name: "Granella di Nocciole Tostate", pack: "Sacco 5 kg atm", brand: "SAIMA spa", code: "8054529421039", lot: "29926GN", exp: "31/10/2027", photo: "" },
@@ -2284,22 +2249,13 @@
       `;
     }
 
-    const logoBlock = resolvedLogoSrc
-      ? `<img src="${resolvedLogoSrc}" style="max-height:42px; max-width:95px; object-fit:contain; display:block;" onerror="this.style.display='none'" />`
-      : "";
-
     return `
       <div class="${rec.ingredients.length > 12 ? 'df-compact' : ''}">
         <div class="df-top-grid">
           <div class="df-top-left">
-            <div style="display:flex; align-items:center; gap:10px;">
-              ${logoBlock}
-              <div>
-                <div style="font-size:13pt; font-weight:800; color:#1e293b;">DOLCE FOLLIA</div>
-                <div style="font-size:9pt; font-weight:700; color:#334155; margin-top:1px;">di Adinolfi Giovanni</div>
-                <div style="font-size:8.4pt; color:#4b5563; margin-top:1px;">Via Posidonia 129/131 — Salerno</div>
-              </div>
-            </div>
+            <div style="font-size:13.5pt; font-weight:800; color:#1e293b;">DOLCE FOLLIA</div>
+            <div style="font-size:9.2pt; font-weight:700; color:#334155; margin-top:1px;">di Adinolfi Giovanni</div>
+            <div style="font-size:8.6pt; color:#4b5563; margin-top:2px;">Via Posidonia 129/131 — Salerno</div>
           </div>
           <div class="df-top-right">
             <div class="df-mod-header">MODULISTICA REGISTRAZIONE HACCP</div>
@@ -2456,10 +2412,6 @@
       return;
     }
 
-    const logoBlock = resolvedLogoSrc
-      ? `<img src="${resolvedLogoSrc}" style="max-height:38px; max-width:85px; object-fit:contain;" onerror="this.style.display='none'" />`
-      : "";
-
     const rowsHtml = filtered.map(h => {
       const ingsSummary = (h.ingredients || [])
         .map(i => `${i.name} [Lotto: ${i.lot}]`)
@@ -2480,12 +2432,9 @@
     staging.innerHTML = `
       <div>
         <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #1e293b; padding-bottom:6px; margin-bottom:8px;">
-          <div style="display:flex; align-items:center; gap:10px;">
-            ${logoBlock}
-            <div>
-              <div style="font-size:13pt; font-weight:800; color:#1e293b;">DOLCE FOLLIA di Adinolfi Giovanni</div>
-              <div style="font-size:8.5pt; color:#4b5563;">Via Posidonia 129/131 — Salerno · Registro Riepilogativo HACCP</div>
-            </div>
+          <div>
+            <div style="font-size:13pt; font-weight:800; color:#1e293b;">DOLCE FOLLIA di Adinolfi Giovanni</div>
+            <div style="font-size:8.5pt; color:#4b5563;">Via Posidonia 129/131 — Salerno · Registro Riepilogativo HACCP</div>
           </div>
           <div style="text-align:right; font-size:8pt; color:#4b5563;">
             Totale Lavorazioni: <strong>${filtered.length}</strong><br/>
