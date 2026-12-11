@@ -11,6 +11,7 @@
   <title>Dolce Follia - Tracciabilità & Lotti HACCP</title>
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --primary: #1e293b;
@@ -118,6 +119,7 @@
     .btn-success { background: var(--success); color: #fff; }
     .btn-dark { background: #0f172a; color: #fff; }
     .btn-purple { background: #6d28d9; color: #fff; }
+    .btn-blue { background: #0369a1; color: #fff; }
     .btn-outline { background: #fff; color: var(--primary); border: 1.5px solid var(--primary); }
     .btn-sm { padding: 7px 10px; font-size: 12px; width: auto; border-radius: 8px; }
     .btn-danger { background: #fee2e2; color: var(--danger); }
@@ -221,7 +223,7 @@
 
     .hidden { display: none !important; }
 
-    #cameraModal, #addIngModal, #semiModal, #labelPreviewModal, #linkBarcodeModal, #videoTourModal {
+    #cameraModal, #addIngModal, #semiModal, #labelPreviewModal, #linkBarcodeModal, #videoTourModal, #ddtModal {
       position: fixed; inset: 0; background: rgba(0,0,0,0.92); z-index: 100;
       display: flex; flex-direction: column; justify-content: center; padding: 16px;
     }
@@ -249,6 +251,19 @@
     table.data-table th, table.data-table td { border-bottom: 1px solid var(--border); padding: 8px 6px; text-align: left; vertical-align: top; }
     table.data-table th { background: #f1f5f9; font-weight: 700; }
 
+    .ddt-row-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 8px;
+      background: #f8fafc;
+    }
+    .ddt-row-card input {
+      padding: 7px 9px;
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+
     .label-box-preview {
       width: 62mm;
       min-height: 29mm;
@@ -262,7 +277,6 @@
       text-align: center;
     }
 
-    /* Tour Video Animato Interattivo */
     .tour-screen {
       background: #f8fafc;
       border: 2px solid #cbd5e1;
@@ -559,7 +573,7 @@
         </div>
       </div>
       <p style="font-size:12px; color:var(--muted); margin-top:0;">
-        Se un ingrediente ha <strong>più lotti in magazzino</strong>, usa il menu a tendina per scegliere quale lotto stai usando oggi.
+        Se un ingrediente ha <strong>più lotti o marche/fornitori diversi</strong> in magazzino, scegli dal menu verde quale lotto/marca stai usando oggi.
       </p>
       <div id="prodIngredientsList"></div>
     </div>
@@ -579,12 +593,23 @@
     </div>
   </section>
 
-  <!-- TAB 2: MAGAZZINO MULTI-LOTTO, ARCHIVIO STORICO LOTTI & FOTO -->
+  <!-- TAB 2: MAGAZZINO MULTI-LOTTO, CARICO DDT DA FOTO & ARCHIVIO -->
   <section id="tab-lotti" class="hidden">
+    <div class="card" style="border:2px solid #0369a1; background:#f0f9ff;">
+      <div class="card-title" style="color:#075985;">📄 Carica DDT Fornitore da Foto (Carico Massivo in Magazzino)</div>
+      <p style="font-size:12px; color:#0c4a6e; margin-top:0;">
+        Arriva una bolla / DDT da qualsiasi fornitore? Scatta una foto: l'app legge automaticamente <strong>Fornitore, Prodotti, Lotti e Scadenze</strong> e li carica tutti insieme nel magazzino!
+      </p>
+      <button class="btn btn-blue" onclick="openDdtScanner()" style="font-size:14px;">
+        📄📸 Carica DDT da Foto (Riconosci Prodotti)
+      </button>
+      <input type="file" id="ddtPhotoInput" accept="image/*" capture="environment" class="hidden" onchange="processDdtPhoto(this)" />
+    </div>
+
     <div class="card" style="border:2px solid var(--accent); background:#fffbeb;">
-      <div class="card-title" style="color:#92400e;">📸 Aggiungi Nuovo Lotto o Censimento Prodotto</div>
+      <div class="card-title" style="color:#92400e;">📸 Aggiungi Singolo Lotto o Censimento Prodotto</div>
       <p style="font-size:12px; color:#78350f; margin-top:0;">
-        Se arriva un nuovo carico con un <strong>secondo lotto</strong> dello stesso prodotto, inseriscilo qui: l'app manterrà <strong>entrambi i lotti attivi</strong> finché non archivi quello vecchio esaurito!
+        Se arriva un carico con un <strong>secondo lotto</strong> o una <strong>marca diversa</strong> dello stesso prodotto, inseriscilo qui: l'app manterrà <strong>tutti i lotti e le marche attive</strong> finché non archivi quello esaurito!
       </p>
       <div class="row-2">
         <button class="btn btn-accent" onclick="quickPhotoAndCatalog()" style="font-size:13px;">
@@ -597,13 +622,13 @@
     </div>
 
     <div class="card" id="materialFormCard">
-      <div class="card-title">Inserisci / Aggiungi Lotto a Materia Prima</div>
+      <div class="card-title">Inserisci / Aggiungi Lotto & Marca a Materia Prima</div>
       <label>Nome Prodotto *</label>
       <input type="text" id="matName" placeholder="Es. Farina Tipo 00 Torta, Nocciolata IRCA..." />
       <div class="row-2">
         <div>
           <label>Marca / Fornitore</label>
-          <input type="text" id="matBrand" placeholder="Es. Molino Pasini, IRCA..." />
+          <input type="text" id="matBrand" placeholder="Es. Molino Pasini / Agrovo..." />
         </div>
         <div>
           <label>Codice Articolo / EAN</label>
@@ -631,14 +656,14 @@
       <p style="font-size:11px; color:var(--muted); margin-top:0;">
         Premi <strong>🗑️ Esaurito</strong> accanto a un lotto finito per toglierlo dal magazzino attivo: rimarrà comunque salvato nell'<strong>Archivio Storico Lotti</strong> qui sotto per i controlli ASL.
       </p>
-      <input type="text" id="searchMatInput" placeholder="Cerca prodotto, codice o lotto..." oninput="renderMaterialsTable()" />
+      <input type="text" id="searchMatInput" placeholder="Cerca prodotto, marca, fornitore, codice o lotto..." oninput="renderMaterialsTable()" />
       <div style="overflow-x:auto;">
         <table class="data-table" id="materialsTable">
           <thead>
             <tr>
               <th>Prodotto</th>
-              <th>Marca / Cod.</th>
-              <th>Lotti Disponibili in Magazzino</th>
+              <th>Marca / Fornitore</th>
+              <th>Lotti & Marche Disponibili</th>
               <th>Azioni</th>
             </tr>
           </thead>
@@ -713,6 +738,50 @@
   </section>
 </main>
 
+<!-- MODAL CARICO DDT DA FOTO -->
+<div id="ddtModal" class="hidden">
+  <div class="card" style="max-width:560px; width:100%; margin:0 auto; max-height:90vh; overflow-y:auto;">
+    <div class="card-title">
+      <span>📄 Carico Merce da DDT Fornitore</span>
+      <button class="btn btn-danger btn-sm" onclick="closeDdtModal()">Chiudi ✕</button>
+    </div>
+
+    <div id="ddtProgressBox" class="hidden" style="background:#f0f9ff; border:1px solid #7dd3fc; border-radius:10px; padding:12px; text-align:center; margin-bottom:10px;">
+      <div style="font-weight:700; color:#0369a1; font-size:14px;" id="ddtProgressTitle">⏳ Lettura foto DDT in corso...</div>
+      <div style="font-size:12px; color:#0c4a6e; margin-top:4px;" id="ddtProgressSub">Estrazione automatica di fornitore, articoli e lotti</div>
+    </div>
+
+    <div id="ddtReviewSection" class="hidden">
+      <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px;">
+        <img id="ddtPreviewThumb" style="width:68px; height:68px; object-fit:cover; border-radius:8px; border:1px solid var(--border);" />
+        <div style="flex:1;">
+          <label style="margin-bottom:2px;">Fornitore rilevato / Documento</label>
+          <input type="text" id="ddtSupplierInput" placeholder="Es. Agrovo, Saima, Molino Pasini..." style="margin:0; font-weight:700;" />
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <strong style="font-size:13px;">Prodotti estratti dalla DDT (<span id="ddtItemsCount">0</span>)</strong>
+        <button class="btn btn-outline btn-sm" onclick="addEmptyDdtRow()">+ Aggiungi Riga</button>
+      </div>
+      <p style="font-size:11px; color:var(--muted); margin-top:0;">
+        Controlla e completa eventuali campi prima di salvare. Se un prodotto esiste già in magazzino, il nuovo lotto/marca verrà aggiunto senza cancellare quelli precedenti!
+      </p>
+
+      <div id="ddtItemsContainer" style="max-height:44vh; overflow-y:auto; margin-bottom:10px;"></div>
+
+      <details style="margin-bottom:10px; font-size:11px; color:var(--muted);">
+        <summary style="cursor:pointer; font-weight:600;">🔍 Mostra testo grezzo letto dalla foto (OCR)</summary>
+        <pre id="ddtRawOcrText" style="white-space:pre-wrap; background:#f1f5f9; padding:8px; border-radius:6px; max-height:110px; overflow-y:auto; font-size:10px; margin-top:4px;"></pre>
+      </details>
+
+      <button class="btn btn-success" onclick="confirmImportDdtItems()" style="font-size:14px;">
+        ✅ Carica Tutti i Prodotti nel Magazzino
+      </button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL VIDEO TOUR ANIMATO INTERATTIVO PER OPERATORI -->
 <div id="videoTourModal" class="hidden">
   <div class="card" style="max-width:480px; width:100%; margin:0 auto;">
@@ -759,14 +828,14 @@
       <button class="btn btn-danger btn-sm" onclick="closeAddIngModal()">✕</button>
     </div>
     <label>Scegli dal catalogo esistente</label>
-    <input type="text" id="filterQuickAddMat" placeholder="Filtra prodotto..." oninput="filterQuickAddSelect()" />
+    <input type="text" id="filterQuickAddMat" placeholder="Filtra prodotto o marca..." oninput="filterQuickAddSelect()" />
     <select id="quickAddMatSelect"></select>
     <button class="btn btn-primary" onclick="confirmAddExistingIng()" style="margin-bottom:12px;">➕ Aggiungi Selezionato</button>
     <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
     <label>Oppure crea e aggiungi un nuovo ingrediente al volo</label>
     <input type="text" id="quickNewMatName" placeholder="Nome nuovo ingrediente..." />
     <div class="row-2">
-      <input type="text" id="quickNewMatBrand" placeholder="Marca (opz.)" />
+      <input type="text" id="quickNewMatBrand" placeholder="Marca / Fornitore (opz.)" />
       <input type="text" id="quickNewMatLot" placeholder="Lotto Effettivo..." style="font-family:monospace;" />
     </div>
     <button class="btn btn-success" onclick="confirmAddNewIng()">✅ Crea & Aggiungi alla Scheda</button>
@@ -988,16 +1057,31 @@
   let currentLabelData = null;
   let pendingLinkInfo = null;
   let tourStep = 0;
+  let ddtParsedItems = [];
 
-  // Normalizza ogni materia prima perché supporti la lista multi-lotto (activeLots: [{lot, exp}])
+  // Normalizza ogni materia prima perché supporti la lista multi-lotto e multi-marca:
+  // activeLots: [{ lot, exp, brand, code }]
   function normalizeMultiLots() {
     state.materials.forEach(m => {
       if (!Array.isArray(m.activeLots) || m.activeLots.length === 0) {
-        m.activeLots = [{ lot: m.lot || "DA SCANSIONARE", exp: m.exp || "-" }];
+        m.activeLots = [{
+          lot: m.lot || "DA SCANSIONARE",
+          exp: m.exp || "-",
+          brand: m.brand || "-",
+          code: m.code || "-"
+        }];
+      } else {
+        m.activeLots.forEach(l => {
+          if (!l.brand) l.brand = m.brand || "-";
+          if (!l.code) l.code = m.code || "-";
+          if (!l.exp) l.exp = "-";
+        });
       }
-      // Mantieni sincronizzato il campo principale m.lot con il primo lotto attivo
       m.lot = m.activeLots[0].lot;
       m.exp = m.activeLots[0].exp || m.exp || "-";
+      if (m.activeLots[0].brand && m.activeLots[0].brand !== "-") {
+        m.brand = m.activeLots[0].brand;
+      }
     });
   }
 
@@ -1014,13 +1098,13 @@
           existing.code = v.code;
           existing.lot = v.lot;
           if (v.exp !== "-") existing.exp = v.exp;
-          existing.activeLots = [{ lot: v.lot, exp: existing.exp || "-" }];
+          existing.activeLots = [{ lot: v.lot, exp: existing.exp || "-", brand: v.brand, code: v.code }];
           changed = true;
         }
       } else {
         state.materials.unshift({
           ...v,
-          activeLots: [{ lot: v.lot, exp: v.exp || "-" }]
+          activeLots: [{ lot: v.lot, exp: v.exp || "-", brand: v.brand, code: v.code }]
         });
         changed = true;
       }
@@ -1131,7 +1215,12 @@
     } catch (e) {
       console.error("Supabase pull error:", e);
       setSyncStatus("offline", "⚠️ Modalità Offline");
-      if (showAlert) alert("Impossibile raggiungere il Cloud ora. Lavori comunque in locale.");
+      if (showAlert) {
+        alert(
+          "Impossibile raggiungere il Cloud ora (" + (e.message || "Rete/Supabase") + ").\n\n" +
+          "Verifica su supabase.com che il progetto non sia in pausa (Paused) e che internet sia attivo. Intanto lavori in locale."
+        );
+      }
     }
   }
 
@@ -1265,14 +1354,60 @@
       }
       const m = state.materials.find(x => x.id === mid);
       if (!m) return null;
-      const firstLotObj = (m.activeLots && m.activeLots[0]) ? m.activeLots[0] : { lot: m.lot, exp: m.exp };
+      const firstLotObj = (m.activeLots && m.activeLots[0]) ? m.activeLots[0] : { lot: m.lot, exp: m.exp, brand: m.brand, code: m.code };
       return {
         ...m,
         lot: firstLotObj.lot,
-        exp: firstLotObj.exp || m.exp || "-"
+        exp: firstLotObj.exp || m.exp || "-",
+        brand: (firstLotObj.brand && firstLotObj.brand !== "-") ? firstLotObj.brand : (m.brand || "-"),
+        code: (firstLotObj.code && firstLotObj.code !== "-") ? firstLotObj.code : (m.code || "-")
       };
     }).filter(Boolean);
     renderProdIngredients();
+  }
+
+  // Trova tutti i lotti/marche disponibili per un ingrediente (anche tra voci con nome simile nel catalogo)
+  function getMatchingWarehouseOptions(ing) {
+    if (ing.isSemi) return [];
+    const baseName = ing.name.toLowerCase().trim();
+    const collected = [];
+    const seenKeys = new Set();
+
+    const addOption = (mat, lObj) => {
+      if (!lObj || !lObj.lot || lObj.lot === "DA SCANSIONARE") return;
+      const brandVal = (lObj.brand && lObj.brand !== "-") ? lObj.brand : (mat.brand || "-");
+      const codeVal = (lObj.code && lObj.code !== "-") ? lObj.code : (mat.code || "-");
+      const expVal = lObj.exp || "-";
+      const key = `${lObj.lot}|||${brandVal}`;
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      collected.push({
+        lot: lObj.lot,
+        exp: expVal,
+        brand: brandVal,
+        code: codeVal,
+        matName: mat.name
+      });
+    };
+
+    const primaryMat = state.materials.find(m => m.id === ing.id);
+    if (primaryMat && Array.isArray(primaryMat.activeLots)) {
+      primaryMat.activeLots.forEach(l => addOption(primaryMat, l));
+    }
+
+    // Include anche eventuali voci separate con stesso nome o prefisso principale (es. diversa marca/fornitore)
+    const shortPrefix = baseName.split("(")[0].trim();
+    if (shortPrefix.length >= 4) {
+      state.materials.forEach(m => {
+        if (m.id === ing.id) return;
+        const mShort = m.name.toLowerCase().split("(")[0].trim();
+        if (mShort === shortPrefix || (shortPrefix.length >= 6 && (mShort.includes(shortPrefix) || shortPrefix.includes(mShort)))) {
+          (m.activeLots || []).forEach(l => addOption(m, l));
+        }
+      });
+    }
+
+    return collected;
   }
 
   function renderProdIngredients() {
@@ -1280,19 +1415,22 @@
     container.innerHTML = "";
     activeProdIngredients.forEach((ing, idx) => {
       const isMissing = !ing.lot || ing.lot === "DA SCANSIONARE" || ing.lot === "DA SCEGLIERE";
-      const master = !ing.isSemi ? state.materials.find(m => m.id === ing.id) : null;
-      const availableLots = (master && Array.isArray(master.activeLots)) ? master.activeLots.filter(x => x.lot && x.lot !== "DA SCANSIONARE") : [];
-      const hasMultiLots = availableLots.length > 1;
+      const availableOptions = getMatchingWarehouseOptions(ing);
+      const hasMultiOptions = availableOptions.length > 1;
 
       let multiSelectHtml = "";
-      if (hasMultiLots) {
-        const opts = availableLots.map(lObj =>
-          `<option value="${lObj.lot}|||${lObj.exp || '-'}" ${lObj.lot === ing.lot ? "selected" : ""}>Lotto: ${lObj.lot} ${lObj.exp && lObj.exp !== '-' ? '(Scad: ' + lObj.exp + ')' : ''}</option>`
-        ).join("");
+      if (hasMultiOptions) {
+        const opts = availableOptions.map(opt => {
+          const val = encodeURIComponent(JSON.stringify(opt));
+          const isSelected = (opt.lot === ing.lot && (opt.brand === ing.brand || opt.brand === "-"));
+          const brandLabel = opt.brand && opt.brand !== "-" ? ` — ${opt.brand}` : "";
+          const expLabel = opt.exp && opt.exp !== "-" ? ` (Scad: ${opt.exp})` : "";
+          return `<option value="${val}" ${isSelected ? "selected" : ""}>Lotto: ${opt.lot}${brandLabel}${expLabel}</option>`;
+        }).join("");
         multiSelectHtml = `
           <div style="margin-top:6px; background:#f0fdf4; border:1px solid #86efac; padding:6px 8px; border-radius:8px;">
-            <label style="color:#166534; font-size:11px; margin-bottom:3px;">📦 ${availableLots.length} lotti disponibili in magazzino — scegli quale usare:</label>
-            <select onchange="selectSpecificWarehouseLot(${idx}, this.value)" style="margin:0; padding:6px 8px; font-size:13px; font-family:monospace; font-weight:700;">
+            <label style="color:#166534; font-size:11px; margin-bottom:3px;">📦 ${availableOptions.length} lotti / marche in magazzino — scegli quale usare:</label>
+            <select onchange="selectSpecificWarehouseLot(${idx}, this.value)" style="margin:0; padding:6px 8px; font-size:13px; font-weight:700;">
               ${opts}
             </select>
           </div>
@@ -1307,11 +1445,11 @@
           <span class="ing-name">
             ${ing.name}
             ${ing.isSemi ? '<span class="semi-badge">SEMILAVORATO INTERNO</span>' : ''}
-            ${hasMultiLots ? `<span class="multi-lot-badge">${availableLots.length} LOTTI IN MAGAZZINO</span>` : ''}
+            ${hasMultiOptions ? `<span class="multi-lot-badge">${availableOptions.length} LOTTI / MARCHE</span>` : ''}
           </span>
           <button class="btn btn-danger btn-sm" onclick="removeProdIng(${idx})" title="Rimuovi da questa scheda">✕</button>
         </div>
-        <div class="ing-meta">${ing.brand} · Cod: <strong>${ing.code.replace(/<br\/>/g, ' / ')}</strong> · Scad: ${ing.exp}</div>
+        <div class="ing-meta">Marca/Forn: <strong>${ing.brand}</strong> · Cod: <strong>${ing.code.replace(/<br\/>/g, ' / ')}</strong> · Scad: ${ing.exp}</div>
         ${multiSelectHtml}
         <div class="scan-bar">
           <input type="text" value="${isMissing ? '' : ing.lot}" onchange="updateProdIngLot(${idx}, this.value)" placeholder="${ing.isSemi ? 'Lotto finito semilavorato...' : 'Inserisci o scansiona lotto effettivo...'}" style="margin:0; flex:1; min-width:140px; font-family:monospace; font-weight:700; ${isMissing ? 'background:#fffbeb;' : ''}" />
@@ -1325,13 +1463,15 @@
     });
   }
 
-  function selectSpecificWarehouseLot(idx, combinedVal) {
-    const [chosenLot, chosenExp] = combinedVal.split("|||");
-    activeProdIngredients[idx].lot = chosenLot;
-    if (chosenExp && chosenExp !== "-") {
-      activeProdIngredients[idx].exp = chosenExp;
-    }
-    renderProdIngredients();
+  function selectSpecificWarehouseLot(idx, encodedJson) {
+    try {
+      const opt = JSON.parse(decodeURIComponent(encodedJson));
+      activeProdIngredients[idx].lot = opt.lot;
+      if (opt.exp && opt.exp !== "-") activeProdIngredients[idx].exp = opt.exp;
+      if (opt.brand && opt.brand !== "-") activeProdIngredients[idx].brand = opt.brand;
+      if (opt.code && opt.code !== "-") activeProdIngredients[idx].code = opt.code;
+      renderProdIngredients();
+    } catch (e) {}
   }
 
   async function updateProdIngLot(idx, val) {
@@ -1343,7 +1483,12 @@
         if (!Array.isArray(master.activeLots)) master.activeLots = [];
         master.activeLots = master.activeLots.filter(x => x.lot !== "DA SCANSIONARE");
         if (!master.activeLots.some(x => x.lot === cleanVal)) {
-          master.activeLots.unshift({ lot: cleanVal, exp: activeProdIngredients[idx].exp || "-" });
+          master.activeLots.unshift({
+            lot: cleanVal,
+            exp: activeProdIngredients[idx].exp || "-",
+            brand: activeProdIngredients[idx].brand || master.brand || "-",
+            code: activeProdIngredients[idx].code || master.code || "-"
+          });
         }
         master.lot = master.activeLots[0].lot;
         logOperatorAction(`Aggiornato lotto "${master.name}" → ${cleanVal}`);
@@ -1380,6 +1525,233 @@
   }
 
   // =========================================================
+  // CARICO DDT DA FOTO (TESSERACT OCR + TABELLA MODIFICABILE)
+  // =========================================================
+  function openDdtScanner() {
+    document.getElementById("ddtPhotoInput").value = "";
+    document.getElementById("ddtPhotoInput").click();
+  }
+
+  function closeDdtModal() {
+    document.getElementById("ddtModal").classList.add("hidden");
+  }
+
+  function parseDdtRawText(rawText) {
+    const lines = rawText
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .filter(l => l.length >= 3);
+
+    let detectedSupplier = "";
+    const supplierKeywords = ["agrovo", "saima", "molino pasini", "irca", "elenka", "cesarin", "fabbri", "corman", "puratos", "giuso", "barry", "chiarolla", "italkali", "ovomattino", "ambrosio", "s.r.l", "s.p.a", "srl", "spa"];
+    for (let i = 0; i < Math.min(12, lines.length); i++) {
+      const low = lines[i].toLowerCase();
+      if (supplierKeywords.some(k => low.includes(k)) && !low.includes("dolce follia") && !low.includes("adinolfi")) {
+        detectedSupplier = lines[i].replace(/[^a-zA-Z0-9À-ÿ\s\.\-&]/g, "").trim();
+        break;
+      }
+    }
+
+    const skipWords = [
+      "documento di trasporto", "ddt", "destinatario", "luogo di destinazione", "causale",
+      "porto", "aspetto esteriore", "vettore", "firma", "totale", "imponibile", "iva",
+      "pagina", "codice fiscale", "partita iva", "via posidonia", "dolce follia", "adinolfi",
+      "descrizione", "quantita", "prezzo", "sconto", "importo", "colli", "peso"
+    ];
+
+    const items = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const low = line.toLowerCase();
+      if (skipWords.some(w => low.includes(w))) continue;
+      if (/^[\d\s\/\-\.,]+$/.test(line)) continue;
+
+      // Cerca un eventuale lotto o scadenza nella stessa riga o nella riga successiva
+      const combinedBlock = line + " " + (lines[i + 1] || "");
+      const lotMatch = combinedBlock.match(/(?:lotto|lot\.?|l\.?)\s*[:\-#]?\s*([A-Z0-9\-\/]{3,18})/i);
+      const expMatch = combinedBlock.match(/(?:scad\.?|tmc|da consumarsi.*?)\s*[:\-]?\s*(\d{2}[\/\-]\d{2}[\/\-]\d{2,4}|\d{2}[\/\-]\d{4})/i);
+      const codeMatch = line.match(/\b([A-Z]{1,4}\d{4,10}|\d{8,14})\b/);
+
+      const hasFoodHint = /(farina|zucchero|burro|uova|tuorlo|albume|cioccolat|nocciol|mandorl|crema|lievito|panna|ricotta|latte|aroma|amarena|albicocca|baba|babà|miele|cannella|vanill|cacao|fecola|margarina|strutto|pistacchi|fragol|bosco|limone|arancia|kg|gr|lt|pz|sacco|cartone|secchiello)/i.test(line);
+
+      if (hasFoodHint || lotMatch) {
+        let cleanName = line
+          .replace(/(?:lotto|lot\.?)\s*[:\-#]?\s*[A-Z0-9\-\/]+/ig, "")
+          .replace(/(?:scad\.?|tmc)\s*[:\-]?\s*[\d\/\-]+/ig, "")
+          .replace(/\b\d{8,14}\b/g, "")
+          .replace(/\s{2,}/g, " ")
+          .trim();
+
+        if (cleanName.length >= 3) {
+          items.push({
+            name: cleanName,
+            brand: detectedSupplier || "",
+            code: codeMatch ? codeMatch[1] : "",
+            lot: lotMatch ? lotMatch[1].toUpperCase() : "",
+            exp: expMatch ? expMatch[1] : ""
+          });
+        }
+      }
+    }
+
+    if (items.length === 0) {
+      items.push({ name: "", brand: detectedSupplier || "", code: "", lot: "", exp: "" });
+    }
+
+    return { supplier: detectedSupplier, items };
+  }
+
+  async function processDdtPhoto(input) {
+    const file = input.files[0];
+    if (!file) return;
+
+    document.getElementById("ddtModal").classList.remove("hidden");
+    document.getElementById("ddtProgressBox").classList.remove("hidden");
+    document.getElementById("ddtReviewSection").classList.add("hidden");
+    document.getElementById("ddtProgressTitle").textContent = "⏳ Lettura foto DDT in corso...";
+    document.getElementById("ddtProgressSub").textContent = "Ottimizzazione immagine e riconoscimento testo (OCR)...";
+
+    const reader = new FileReader();
+    reader.onload = async e => {
+      const img = new Image();
+      img.onload = async () => {
+        const canvas = document.createElement("canvas");
+        const maxW = 1400;
+        const scale = Math.min(1, maxW / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        const scaledDataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        document.getElementById("ddtPreviewThumb").src = scaledDataUrl;
+
+        try {
+          let extractedText = "";
+          if (typeof Tesseract !== "undefined") {
+            const result = await Tesseract.recognize(scaledDataUrl, "ita", {
+              logger: m => {
+                if (m.status === "recognizing text") {
+                  const pct = Math.round((m.progress || 0) * 100);
+                  document.getElementById("ddtProgressTitle").textContent = `⏳ Lettura DDT: ${pct}%`;
+                }
+              }
+            });
+            extractedText = result.data.text || "";
+          }
+
+          const parsed = parseDdtRawText(extractedText);
+          document.getElementById("ddtSupplierInput").value = parsed.supplier;
+          document.getElementById("ddtRawOcrText").textContent = extractedText || "(Nessun testo automatico rilevato: compila manualmente le righe qui sopra)";
+          ddtParsedItems = parsed.items;
+          renderDdtItemsList();
+
+          document.getElementById("ddtProgressBox").classList.add("hidden");
+          document.getElementById("ddtReviewSection").classList.remove("hidden");
+        } catch (err) {
+          console.error("OCR error:", err);
+          document.getElementById("ddtProgressBox").classList.add("hidden");
+          document.getElementById("ddtReviewSection").classList.remove("hidden");
+          document.getElementById("ddtRawOcrText").textContent = "Errore lettura automatica: inserisci manualmente le righe della DDT.";
+          ddtParsedItems = [{ name: "", brand: "", code: "", lot: "", exp: "" }];
+          renderDdtItemsList();
+        }
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function renderDdtItemsList() {
+    const container = document.getElementById("ddtItemsContainer");
+    document.getElementById("ddtItemsCount").textContent = ddtParsedItems.length;
+    container.innerHTML = ddtParsedItems.map((item, idx) => `
+      <div class="ddt-row-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <strong style="font-size:12px; color:#0369a1;">Riga #${idx + 1}</strong>
+          <button class="btn btn-danger btn-sm" style="padding:3px 7px; font-size:11px;" onclick="removeDdtRow(${idx})">✕ Rimuovi</button>
+        </div>
+        <input type="text" value="${item.name.replace(/"/g, '&quot;')}" onchange="ddtParsedItems[${idx}].name = this.value" placeholder="Nome Prodotto (es. Farina 00, Burro...)" />
+        <div class="row-2">
+          <input type="text" value="${item.brand.replace(/"/g, '&quot;')}" onchange="ddtParsedItems[${idx}].brand = this.value" placeholder="Marca / Fornitore" />
+          <input type="text" value="${item.code.replace(/"/g, '&quot;')}" onchange="ddtParsedItems[${idx}].code = this.value" placeholder="Cod. Articolo / EAN" style="font-family:monospace;" />
+        </div>
+        <div class="row-2">
+          <input type="text" value="${item.lot.replace(/"/g, '&quot;')}" onchange="ddtParsedItems[${idx}].lot = this.value" placeholder="Lotto Effettivo *" style="font-family:monospace; font-weight:700; background:#f0fdf4; margin-bottom:0;" />
+          <input type="text" value="${item.exp.replace(/"/g, '&quot;')}" onchange="ddtParsedItems[${idx}].exp = this.value" placeholder="Scadenza (es. 31/12/2027)" style="margin-bottom:0;" />
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function addEmptyDdtRow() {
+    const sup = document.getElementById("ddtSupplierInput").value.trim();
+    ddtParsedItems.push({ name: "", brand: sup, code: "", lot: "", exp: "" });
+    renderDdtItemsList();
+  }
+
+  function removeDdtRow(idx) {
+    ddtParsedItems.splice(idx, 1);
+    renderDdtItemsList();
+  }
+
+  async function confirmImportDdtItems() {
+    const globalSupplier = document.getElementById("ddtSupplierInput").value.trim();
+    const validRows = ddtParsedItems.filter(r => r.name.trim() && r.lot.trim());
+    if (validRows.length === 0) {
+      alert("Inserisci almeno un prodotto con Nome e Lotto Effettivo prima di caricare in magazzino.");
+      return;
+    }
+
+    validRows.forEach(row => {
+      const name = row.name.trim();
+      const lot = row.lot.trim();
+      const exp = row.exp.trim() || "-";
+      const brand = row.brand.trim() || globalSupplier || "-";
+      const code = row.code.trim() || "-";
+
+      const existing = state.materials.find(m =>
+        m.name.toLowerCase() === name.toLowerCase() ||
+        (code !== "-" && m.code && m.code.includes(code))
+      );
+
+      if (existing) {
+        if (!Array.isArray(existing.activeLots)) existing.activeLots = [];
+        existing.activeLots = existing.activeLots.filter(x => x.lot !== "DA SCANSIONARE");
+        const already = existing.activeLots.find(x => x.lot === lot && (x.brand || "-") === brand);
+        if (already) {
+          if (exp !== "-") already.exp = exp;
+          if (code !== "-") already.code = code;
+        } else {
+          existing.activeLots.push({ lot, exp, brand, code });
+        }
+        existing.lot = existing.activeLots[0].lot;
+        existing.exp = existing.activeLots[0].exp || existing.exp;
+        if (existing.brand === "-" && brand !== "-") existing.brand = brand;
+      } else {
+        state.materials.unshift({
+          id: "m_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+          name,
+          pack: "",
+          brand,
+          code,
+          lot,
+          exp,
+          photo: "",
+          activeLots: [{ lot, exp, brand, code }]
+        });
+      }
+    });
+
+    logOperatorAction(`Caricata DDT (${globalSupplier || "Fornitore"}) → ${validRows.length} prodotti/lotti aggiunti in magazzino`);
+    closeDdtModal();
+    renderMaterialsTable();
+    renderRecipesTab();
+    loadRecipeIngredients();
+    renderAuditLog();
+    await pushToCloud();
+    alert(`✅ Caricati ${validRows.length} prodotti dalla DDT nel magazzino attivo!`);
+  }
+
+  // =========================================================
   // MULTI-LOTTO IN MAGAZZINO & ARCHIVIAZIONE LOTTO ESAURITO
   // =========================================================
   async function archiveWarehouseLot(matId, lotIndex) {
@@ -1388,7 +1760,7 @@
     const target = mat.activeLots[lotIndex];
     if (!target) return;
 
-    if (!confirm(`Vuoi segnare come ESAURITO e archiviare il lotto "${target.lot}" di ${mat.name}?\n\nSparirà dai lotti attivi in magazzino, ma resterà conservato nell'Archivio Storico per i controlli ASL.`)) {
+    if (!confirm(`Vuoi segnare come ESAURITO e archiviare il lotto "${target.lot}" (${target.brand || mat.brand}) di ${mat.name}?\n\nSparirà dai lotti attivi in magazzino, ma resterà conservato nell'Archivio Storico per i controlli ASL.`)) {
       return;
     }
 
@@ -1399,8 +1771,8 @@
       id: "arch_" + Date.now(),
       materialId: mat.id,
       materialName: mat.name,
-      brand: mat.brand,
-      code: mat.code,
+      brand: target.brand || mat.brand,
+      code: target.code || mat.code,
       lot: target.lot,
       exp: target.exp || "-",
       archivedDate: todayStr,
@@ -1409,7 +1781,7 @@
 
     mat.activeLots.splice(lotIndex, 1);
     if (mat.activeLots.length === 0) {
-      mat.activeLots.push({ lot: "DA SCANSIONARE", exp: "-" });
+      mat.activeLots.push({ lot: "DA SCANSIONARE", exp: "-", brand: mat.brand, code: mat.code });
     }
     mat.lot = mat.activeLots[0].lot;
     mat.exp = mat.activeLots[0].exp || "-";
@@ -1545,7 +1917,7 @@
     sel.innerHTML = state.materials
       .filter(m => !q || m.name.toLowerCase().includes(q) || m.lot.toLowerCase().includes(q) || (m.brand && m.brand.toLowerCase().includes(q)))
       .map(m => {
-        const lotsTxt = (m.activeLots || []).map(x => x.lot).join(", ");
+        const lotsTxt = (m.activeLots || []).map(x => `${x.lot}${x.brand && x.brand !== '-' ? ' (' + x.brand + ')' : ''}`).join(", ");
         return `<option value="${m.id}">${m.name} [${m.brand}] — Lotti: ${lotsTxt}</option>`;
       })
       .join("");
@@ -1565,8 +1937,14 @@
     const mid = document.getElementById("quickAddMatSelect").value;
     const mat = state.materials.find(m => m.id === mid);
     if (mat) {
-      const firstLot = (mat.activeLots && mat.activeLots[0]) ? mat.activeLots[0] : { lot: mat.lot, exp: mat.exp };
-      activeProdIngredients.push({ ...mat, lot: firstLot.lot, exp: firstLot.exp || mat.exp });
+      const firstLot = (mat.activeLots && mat.activeLots[0]) ? mat.activeLots[0] : { lot: mat.lot, exp: mat.exp, brand: mat.brand, code: mat.code };
+      activeProdIngredients.push({
+        ...mat,
+        lot: firstLot.lot,
+        exp: firstLot.exp || mat.exp,
+        brand: (firstLot.brand && firstLot.brand !== "-") ? firstLot.brand : mat.brand,
+        code: (firstLot.code && firstLot.code !== "-") ? firstLot.code : mat.code
+      });
       renderProdIngredients();
     }
     closeAddIngModal();
@@ -1586,7 +1964,7 @@
       lot,
       exp: "-",
       photo: "",
-      activeLots: [{ lot, exp: "-" }]
+      activeLots: [{ lot, exp: "-", brand, code: "-" }]
     };
     state.materials.unshift(newMat);
     activeProdIngredients.push({ ...newMat });
@@ -1849,7 +2227,7 @@
     const mat = state.materials.find(m => m.id === matId);
     if (!mat) return;
     document.getElementById("matName").value = mat.name;
-    document.getElementById("matBrand").value = mat.brand === "-" ? "" : mat.brand;
+    document.getElementById("matBrand").value = "";
     document.getElementById("matCode").value = mat.code === "-" ? "" : mat.code.replace(/<br\/>/g, " / ");
     document.getElementById("matLot").value = "";
     document.getElementById("matExp").value = "";
@@ -1893,6 +2271,7 @@
     const name = document.getElementById("matName").value.trim();
     const lot = document.getElementById("matLot").value.trim();
     const exp = document.getElementById("matExp").value.trim() || "-";
+    const brandInput = document.getElementById("matBrand").value.trim();
     if (!name || !lot) {
       alert("Inserisci almeno il nome del prodotto e il Lotto Effettivo.");
       return;
@@ -1901,31 +2280,35 @@
     const existing = state.materials.find(m => m.name.toLowerCase() === name.toLowerCase() || (cleanCode && cleanCode !== "-" && m.code && m.code.includes(cleanCode)));
     if (existing) {
       existing.name = name;
-      existing.brand = document.getElementById("matBrand").value.trim() || existing.brand;
-      existing.code = cleanCode || existing.code;
+      const lotBrand = brandInput || existing.brand || "-";
+      const lotCode = cleanCode || existing.code || "-";
       if (!Array.isArray(existing.activeLots)) existing.activeLots = [];
       existing.activeLots = existing.activeLots.filter(x => x.lot !== "DA SCANSIONARE");
-      const alreadyHasLot = existing.activeLots.find(x => x.lot === lot);
+      const alreadyHasLot = existing.activeLots.find(x => x.lot === lot && (x.brand || "-") === lotBrand);
       if (alreadyHasLot) {
         if (exp !== "-") alreadyHasLot.exp = exp;
+        if (lotCode !== "-") alreadyHasLot.code = lotCode;
       } else {
-        existing.activeLots.push({ lot, exp });
+        existing.activeLots.push({ lot, exp, brand: lotBrand, code: lotCode });
       }
       existing.lot = existing.activeLots[0].lot;
       existing.exp = existing.activeLots[0].exp || existing.exp;
+      if (existing.brand === "-" && lotBrand !== "-") existing.brand = lotBrand;
       if (currentPhotoDataUrl) existing.photo = currentPhotoDataUrl;
-      logOperatorAction(`Aggiunto lotto "${lot}" a "${existing.name}" (Totale lotti attivi: ${existing.activeLots.length})`);
+      logOperatorAction(`Aggiunto lotto "${lot}" (${lotBrand}) a "${existing.name}"`);
     } else {
+      const lotBrand = brandInput || "-";
+      const lotCode = cleanCode || "-";
       state.materials.unshift({
         id: "m_" + Date.now(),
         name,
         pack: "",
-        brand: document.getElementById("matBrand").value.trim() || "-",
-        code: cleanCode || "-",
+        brand: lotBrand,
+        code: lotCode,
         lot,
         exp,
         photo: currentPhotoDataUrl,
-        activeLots: [{ lot, exp }]
+        activeLots: [{ lot, exp, brand: lotBrand, code: lotCode }]
       });
       logOperatorAction(`Censito nuovo prodotto "${name}" → Lotto ${lot}`);
     }
@@ -1948,22 +2331,26 @@
     tbody.innerHTML = "";
     state.materials.filter(m => {
       if (!q) return true;
-      const inLots = (m.activeLots || []).some(x => x.lot.toLowerCase().includes(q));
+      const inLots = (m.activeLots || []).some(x =>
+        x.lot.toLowerCase().includes(q) || (x.brand && x.brand.toLowerCase().includes(q))
+      );
       return m.name.toLowerCase().includes(q) || inLots || (m.code && m.code.toLowerCase().includes(q)) || (m.brand && m.brand.toLowerCase().includes(q));
     }).forEach(m => {
       const tr = document.createElement("tr");
       const photoHtml = m.photo ? `<a href="${m.photo}" target="_blank" style="text-decoration:none; margin-right:4px;">🖼️</a>` : "";
-      const lots = Array.isArray(m.activeLots) ? m.activeLots : [{ lot: m.lot, exp: m.exp }];
+      const lots = Array.isArray(m.activeLots) ? m.activeLots : [{ lot: m.lot, exp: m.exp, brand: m.brand, code: m.code }];
 
       const lotsHtml = lots.map((lObj, lIdx) => {
         const isMissing = lObj.lot === "DA SCANSIONARE";
         if (isMissing) {
           return `<span class="lot-pill lot-missing">DA SCANSIONARE</span>`;
         }
+        const bText = (lObj.brand && lObj.brand !== "-") ? lObj.brand : (m.brand !== "-" ? m.brand : "");
         return `
           <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:4px; background:#f0f9ff; border:1px solid #bae6fd; padding:3px 6px; border-radius:6px;">
             <div>
               <strong style="font-family:monospace; color:#0369a1;">${lObj.lot}</strong>
+              ${bText ? `<div style="font-size:10px; font-weight:700; color:#1e293b;">${bText}</div>` : ""}
               ${lObj.exp && lObj.exp !== "-" ? `<div style="font-size:10px; color:#64748b;">Scad: ${lObj.exp}</div>` : ""}
             </div>
             <button class="btn btn-danger btn-sm" style="padding:3px 6px; font-size:10px;" onclick="archiveWarehouseLot('${m.id}', ${lIdx})" title="Lotto esaurito: sposta in archivio storico ASL">🗑️ Esaurito</button>
@@ -1977,7 +2364,7 @@
         <td>${lotsHtml}</td>
         <td>
           ${photoHtml}
-          <button class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" onclick="prepareAddSecondLot('${m.id}')" title="Aggiungi un secondo lotto o foto">+ Lotto</button>
+          <button class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" onclick="prepareAddSecondLot('${m.id}')" title="Aggiungi un secondo lotto o marca">+ Lotto</button>
         </td>
       `;
       tbody.appendChild(tr);
@@ -2097,7 +2484,7 @@
         </div>
         <div class="ing-meta">Data: ${h.date} · Operatore: <strong>${h.operator}</strong> · Qt: ${h.qty || "-"}</div>
         <div style="font-size:11px; margin-top:6px; color:#334155;">
-          ${h.ingredients.map(i => `• ${i.name}: <strong>${i.lot}</strong>`).join("<br/>")}
+          ${h.ingredients.map(i => `• ${i.name} (${i.brand || "-"}): <strong>${i.lot}</strong>`).join("<br/>")}
         </div>
       </div>
     `).join("");
@@ -2178,38 +2565,38 @@
     {
       step: "Passo 2 di 6 — Scegli Ricetta e Lotto Finale",
       title: "📋 Seleziona la lavorazione del giorno",
-      desc: "Scegli il prodotto dal menu a tendina (es. Pan di Spagna Bianco). Il Lotto Finale viene generato in automatico con la data odierna (es. 101226). Se fai più lotti dello stesso prodotto nello stesso giorno, premi +1.",
+      desc: "Scegli il prodotto dal menu a tendina (es. Pan di Spagna Bianco). Il Lotto Finale viene generato in automatico con la data odierna. Se fai più lotti dello stesso prodotto nello stesso giorno, premi +1.",
       mockup: `
         <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px; font-size:12px;">
           <div style="color:#64748b; font-size:11px;">Prodotto da realizzare</div>
           <div style="font-weight:700; padding:6px; border:1px solid #cbd5e1; border-radius:6px; margin:4px 0 8px;">PAN DI SPAGNA BIANCO</div>
           <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span>Lotto Finale: <strong style="font-family:monospace; font-size:14px; color:#b45309;">101226</strong></span>
+            <span>Lotto Finale: <strong style="font-family:monospace; font-size:14px; color:#b45309;">121226</strong></span>
             <span style="background:#f1f5f9; border:1px solid #94a3b8; padding:3px 8px; border-radius:6px; font-weight:700;">+1</span>
           </div>
         </div>
       `
     },
     {
-      step: "Passo 3 di 6 — Semilavorati Interni",
-      title: "🍰 Richiama Crema, Frolla o Pan di Spagna",
-      desc: "Se stai preparando un dolce composto (es. Pasticcini Crema e Amarena), premi il tasto viola '+ Semilavorato Interno' e seleziona direttamente il lotto della Crema o della Frolla preparata in precedenza.",
+      step: "Passo 3 di 6 — Carica DDT da Foto",
+      title: "📄 Arriva merce? Scatta una foto alla DDT",
+      desc: "Vai in 'Lotti Ingresso' e premi 'Carica DDT da Foto'. L'app estrae automaticamente fornitore, articoli e lotti dalla bolla e li carica tutti insieme nel magazzino!",
       mockup: `
-        <div style="background:#f5f3ff; border-left:4px solid #6d28d9; border-radius:8px; padding:10px; font-size:12px;">
-          <div style="font-weight:700; color:#5b21b6;">🍰 Crema Pasticcera <span style="background:#ede9fe; padding:2px 5px; border-radius:4px; font-size:10px;">SEMILAVORATO</span></div>
-          <div style="color:#4c1d95; margin-top:4px;">Lotto Interno Richiamato: <strong style="font-family:monospace;">101226</strong></div>
+        <div style="background:#f0f9ff; border:1px solid #7dd3fc; border-radius:8px; padding:10px; font-size:12px;">
+          <div style="font-weight:700; color:#0369a1;">📄 DDT Agrovo / Saima — 4 prodotti riconosciuti</div>
+          <div style="color:#0c4a6e; margin-top:4px;">✅ Caricati in magazzino con lotti e scadenze!</div>
         </div>
       `
     },
     {
-      step: "Passo 4 di 6 — Scelta Multi-Lotto & Scanner",
-      title: "📦 Scegli tra più lotti o usa la fotocamera",
-      desc: "Se in magazzino hai due sacchi con lotti diversi, usa il menu verde per scegliere quale stai aprendo. Se arriva un carico nuovo, premi '📷 Scan' o '+ Lotto' in Lotti Ingresso.",
+      step: "Passo 4 di 6 — Scelta Multi-Lotto & Marca",
+      title: "📦 Scegli tra più lotti o fornitori diversi",
+      desc: "Se in magazzino hai due lotti o due marche diverse dello stesso ingrediente, usa il menu verde nella scheda di produzione per selezionare esattamente quello che stai aprendo.",
       mockup: `
         <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:8px; padding:10px; font-size:12px;">
-          <div style="color:#166534; font-weight:700; margin-bottom:4px;">📦 2 lotti disponibili in magazzino:</div>
-          <div style="background:#fff; border:1px solid #cbd5e1; padding:6px; border-radius:6px; font-family:monospace; font-weight:700;">
-            ▼ Lotto: 310727 (Scad: 31/07/2027)
+          <div style="color:#166534; font-weight:700; margin-bottom:4px;">📦 2 lotti / marche in magazzino:</div>
+          <div style="background:#fff; border:1px solid #cbd5e1; padding:6px; border-radius:6px; font-weight:700;">
+            ▼ Lotto: 310727 — Molino Pasini (Scad: 31/07/2027)
           </div>
         </div>
       `
@@ -2235,7 +2622,6 @@
       mockup: `
         <div style="background:#fef3c7; border:1px solid #f59e0b; border-radius:8px; padding:10px; text-align:center; font-size:12px;">
           <div style="font-weight:800; color:#92400e;">🖨️ Scheda HACCP A4 (1 Pagina) + 🏷️ Etichetta 62×29mm</div>
-          <div style="font-size:11px; color:#78350f; margin-top:4px;">Consiglio: usa 'Registrazione Schermo' su iPhone mentre scorri questa guida per inviarla su WhatsApp!</div>
         </div>
       `
     }
@@ -2385,7 +2771,7 @@
       if (!Array.isArray(master.activeLots)) master.activeLots = [];
       master.activeLots = master.activeLots.filter(x => x.lot !== "DA SCANSIONARE");
       if (!master.activeLots.some(x => x.lot === realLot)) {
-        master.activeLots.unshift({ lot: realLot, exp: realExp || "-" });
+        master.activeLots.unshift({ lot: realLot, exp: realExp || "-", brand: master.brand, code: eanCode });
       }
       master.lot = master.activeLots[0].lot;
       if (realExp) master.exp = realExp;
