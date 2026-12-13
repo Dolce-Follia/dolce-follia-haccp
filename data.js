@@ -1,6 +1,6 @@
 const SUPABASE_URL = "https://pelynoinflfftcwawhqj.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_GA-lStMM3aouoylb9sPDBA_EtziyKLN";
-const CLOUD_ROW_ID = "dolce_follia_main";
+const CLOUD_ROW_ID = "main";
 
 const LOGO_CANDIDATES = [
   "./logo_dolce_follia.png",
@@ -11,7 +11,7 @@ const LOGO_CANDIDATES = [
   "./logo.jpg"
 ];
 
-const DEFAULT_OPERATORS = ["Cristian Lebron", "Hansser Lebron", "Michele Coppola"];
+const DEFAULT_OPERATORS = ["Cristian", "Hansser", "Michele"];
 
 const VERIFIED_AND_AGROVO_LOTS = [
   { id: "m_granella_nocciole", name: "Granella di Nocciole Tostate", pack: "Sacco 5 kg atm", brand: "SAIMA spa", code: "8054529421039", lot: "29926GN", exp: "31/10/2027", photo: "" },
