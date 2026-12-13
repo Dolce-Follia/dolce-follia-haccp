@@ -220,13 +220,15 @@ async function loadStateFromCloud() {
   setCloudBadge("syncing", "☁️ Sincronizzo...");
   try {
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/dolce_follia_state?id=eq.${CLOUD_ROW_ID}&select=data,updated_at`,
+      `${SUPABASE_URL}/rest/v1/haccp_sync?id=eq.${CLOUD_ROW_ID}&select=data,updated_at`,
       {
         method: "GET",
+        cache: "no-store",
         headers: {
           "apikey": SUPABASE_ANON_KEY,
           "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
-          "Content-Type": "application/json"
+          "Cache-Control": "no-cache",
+          "Pragma": "no-cache"
         }
       }
     );
@@ -243,8 +245,8 @@ async function loadStateFromCloud() {
         operators: cloudData.operators || [...DEFAULT_OPERATORS],
         materials: cloudData.materials || [],
         recipes: cloudData.recipes || [],
-        batches: cloudData.batches || [],
-        auditLogs: cloudData.auditLogs || [],
+        batches: cloudData.history || cloudData.batches || [],
+        auditLogs: cloudData.auditLog || cloudData.auditLogs || [],
         archivedLots: cloudData.archivedLots || [],
         barcodeMap: cloudData.barcodeMap || {},
         lastLotSeqByDate: cloudData.lastLotSeqByDate || {},
@@ -269,6 +271,41 @@ async function loadStateFromCloud() {
   }
 }
 
+async function saveStateToCloud(isInitial = false) {
+  state.updatedAt = new Date().toISOString();
+  localStorage.setItem("df_haccp_cache_v1", JSON.stringify(state));
+  setCloudBadge("syncing", "☁️ Salvataggio...");
+  try {
+    const payloadData = {
+      ...state,
+      history: state.batches,
+      auditLog: state.auditLogs
+    };
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/haccp_sync`, {
+      method: "POST",
+      headers: {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates,return=minimal"
+      },
+      body: JSON.stringify({
+        id: CLOUD_ROW_ID,
+        data: payloadData,
+        updated_at: state.updatedAt
+      })
+    });
+    if (!res.ok) {
+      const errTxt = await res.text();
+      throw new Error(`HTTP ${res.status}: ${errTxt}`);
+    }
+    lastCloudError = "";
+    setCloudBadge("", isInitial ? "☁️ Cloud Attivo" : "☁️ Salvato nel Cloud");
+  } catch (err) {
+    lastCloudError = err.message || String(err);
+    setCloudBadge("offline", "⚠️ Errore Cloud (Tocca)");
+  }
+}
 async function saveStateToCloud(isInitial = false) {
   state.updatedAt = new Date().toISOString();
   localStorage.setItem("df_haccp_cache_v1", JSON.stringify(state));
@@ -908,10 +945,10 @@ async function processDdtPhoto(input) {
 }
 
 function parseDdtText(text) {
-  const lines = text.split("\n").map(l => l.trim()).filter(Boolean);
+  const allLines = text.split("\n").map(l => l.trim()).filter(Boolean);
   let detectedSupplier = "";
   const knownSuppliers = ["AGROVO", "SAIMA", "PASINI", "IRCA", "FABBRI", "CESARIN", "ELENKA", "PURATOS", "GIUSO", "CORMAN", "BOIRON", "CHIAROLLA", "MAZZONI"];
-  for (const line of lines.slice(0, 10)) {
+  for (const line of allLines.slice(0, 12)) {
     const up = line.toUpperCase();
     const found = knownSuppliers.find(s => up.includes(s));
     if (found) {
@@ -921,26 +958,48 @@ function parseDdtText(text) {
   }
   document.getElementById("ddtSupplierInput").value = detectedSupplier;
 
+  // Isola solo la sezione centrale della tabella articoli
+  let startIdx = allLines.findIndex(l =>
+    /\b(DESCRIZIONE|ARTICOLO|COD\.\s*ART|Q\.?TA|QUANTIT[AÀ]|UM)\b/i.test(l)
+  );
+  if (startIdx === -1) startIdx = 0; else startIdx += 1;
+
+  let endIdx = allLines.findIndex((l, idx) =>
+    idx > startIdx && /\b(TOTALE|IMPONIBILE|IVA\s*\d|CAUSALE\s*TRASPORTO|ASPETTO\s*ESTERIORE|VETTORE|FIRMA\s*CONDUCENTE|SCADENZA\s*PAGAMENTO)\b/i.test(l)
+  );
+  if (endIdx === -1) endIdx = allLines.length;
+
+  const bodyLines = allLines.slice(startIdx, endIdx);
+  const noiseRegex = /\b(P\.?\s*IVA|PARTITA\s*IVA|CODICE\s*FISCALE|C\.F\.|IBAN|BANCA|TEL\.|FAX|EMAIL|PEC|VIA\s|PIAZZA\s|CAP\s*\d{5}|DESTINAZIONE|MITTENTE|PAGAMENTO|COLLI|PESO\s*LORDO)\b/i;
+
   const extracted = [];
-  lines.forEach(line => {
-    const lotMatch = line.match(/(?:LOTTO|LOT\.?|L\.|PARTITA)\s*[:\-]?\s*([A-Z0-9\-\/]{4,18})/i);
+  bodyLines.forEach(line => {
+    if (noiseRegex.test(line)) return;
+    if (/^[\d\s.,€\/\-]+$/.test(line)) return;
+
+    const lotMatch = line.match(/(?:LOTTO|LOT\.?|L\.|PARTITA)\s*[:\-]?\s*([A-Z0-9\-\/]{3,20})/i);
     const expMatch = line.match(/(\d{2}[\/\-]\d{2}[\/\-]\d{2,4})/);
-    const codeMatch = line.match(/\b(YF[0-9A-Z\.]{4,}|80\d{11}|\d{8,13})\b/i);
-    if (lotMatch || (codeMatch && line.length > 14)) {
+    const codeMatch = line.match(/\b(YF[0-9A-Z\.]{4,}|80\d{11}|[A-Z]{2,5}\d{3,6}|\d{8,13})\b/i);
+
+    if (lotMatch || codeMatch) {
       let cleanName = line
         .replace(lotMatch ? lotMatch[0] : "", "")
         .replace(expMatch ? expMatch[0] : "", "")
         .replace(codeMatch ? codeMatch[0] : "", "")
-        .replace(/\b(KG|PZ|CT|LT|GR)\b/gi, "")
+        .replace(/\b(KG|PZ|CT|LT|GR|NR|CF)\b/gi, "")
+        .replace(/\b\d+[.,]\d{2,3}\b/g, "")
+        .replace(/\s{2,}/g, " ")
         .trim();
-      if (cleanName.length < 3) cleanName = "Articolo da DDT";
-      extracted.push({
-        name: cleanName.slice(0, 55),
-        brand: detectedSupplier,
-        code: codeMatch ? codeMatch[1] : "",
-        lot: lotMatch ? lotMatch[1] : "",
-        exp: expMatch ? expMatch[1] : ""
-      });
+
+      if (cleanName.length >= 3) {
+        extracted.push({
+          name: cleanName.slice(0, 60),
+          brand: detectedSupplier,
+          code: codeMatch ? codeMatch[1] : "",
+          lot: lotMatch ? lotMatch[1] : "",
+          exp: expMatch ? expMatch[1] : ""
+        });
+      }
     }
   });
 
