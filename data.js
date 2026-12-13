@@ -11,7 +11,7 @@ const LOGO_CANDIDATES = [
   "./logo.jpg"
 ];
 
-const DEFAULT_OPERATORS = ["Cristian", "Hansser", "Michele"];
+const DEFAULT_OPERATORS = ["Cristian Lebron", "Hansser Lebron", "Michele Coppola"];
 
 const VERIFIED_AND_AGROVO_LOTS = [
   { id: "m_granella_nocciole", name: "Granella di Nocciole Tostate", pack: "Sacco 5 kg atm", brand: "SAIMA spa", code: "8054529421039", lot: "29926GN", exp: "31/10/2027", photo: "" },
