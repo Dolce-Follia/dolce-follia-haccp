@@ -237,9 +237,10 @@ async function loadStateFromCloud() {
       const errTxt = await res.text();
       throw new Error(`HTTP ${res.status}: ${errTxt}`);
     }
-    const rows = await res.json();
-    const validRow = (rows || []).find(r => r && r.data && Object.keys(r.data).length > 0);
-    if (validRow) {
-      activeCloudRowId = validRow.id || "main";
-      const cloudData = validRow.data;
-      const savedOp
+  window.addEventListener("DOMContentLoaded", async () => {
+  initLogos();
+  ensureBaselineCatalog();
+  renderAll();
+  await loadStateFromCloud();
+  renderAll();
+});
