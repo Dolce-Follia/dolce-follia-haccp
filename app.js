@@ -1438,21 +1438,31 @@ async function saveAndDownloadDirectPDF() {
   downloadBatchAsPDF(batch);
 }
 
-function downloadBatchAsPDF(batch) {
+async function downloadBatchAsPDF(batch) {
   const staging = document.getElementById("pdfRenderStaging");
   staging.innerHTML = buildHaccpSheetHTML(batch);
+  staging.style.cssText = "display:block; position:fixed; top:0; left:0; width:210mm; min-height:297mm; padding:8mm; background:#ffffff; color:#111827; z-index:-9999; opacity:1; pointer-events:none;";
+
+  await new Promise(r => setTimeout(r, 120));
+
   const safeName = batch.recipeName.replace(/[^a-zA-Z0-9_-]/g, "_");
   const filename = `Lotto_${batch.finalLot}_${safeName}.pdf`;
-  html2pdf()
-    .set({
-      margin: [4, 4, 4, 4],
-      filename,
-      image: { type: "jpeg", quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true },
-      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
-    })
-    .from(staging)
-    .save();
+
+  try {
+    await html2pdf()
+      .set({
+        margin: [4, 4, 4, 4],
+        filename,
+        image: { type: "jpeg", quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", scrollY: 0 },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
+      })
+      .from(staging)
+      .save();
+  } finally {
+    staging.innerHTML = "";
+    staging.style.cssText = "display:none;";
+  }
 }
 
 function buildLabelHTML(batch, svgId) {
@@ -1588,7 +1598,7 @@ function labelBatchById(id) {
   if (b) openLabelPreview(b);
 }
 
-function generatePeriodReportPDF(mode) {
+async function generatePeriodReportPDF(mode) {
   const monthVal = document.getElementById("reportMonthInput").value || getLocalTodayISO().slice(0, 7);
   const yearVal = document.getElementById("reportYearSelect").value || String(new Date().getFullYear());
   const prefix = mode === "month" ? monthVal : yearVal;
@@ -1634,17 +1644,25 @@ function generatePeriodReportPDF(mode) {
       </table>
     </div>
   `;
+  staging.style.cssText = "display:block; position:fixed; top:0; left:0; width:297mm; min-height:210mm; padding:8mm; background:#ffffff; color:#111827; z-index:-9999; opacity:1; pointer-events:none;";
 
-  html2pdf()
-    .set({
-      margin: [6, 6, 6, 6],
-      filename: `Report_HACCP_${prefix}.pdf`,
-      image: { type: "jpeg", quality: 0.98 },
-      html2canvas: { scale: 2 },
-      jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }
-    })
-    .from(staging)
-    .save();
+  await new Promise(r => setTimeout(r, 120));
+
+  try {
+    await html2pdf()
+      .set({
+        margin: [6, 6, 6, 6],
+        filename: `Report_HACCP_${prefix}.pdf`,
+        image: { type: "jpeg", quality: 0.98 },
+        html2canvas: { scale: 2, backgroundColor: "#ffffff", scrollY: 0 },
+        jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }
+      })
+      .from(staging)
+      .save();
+  } finally {
+    staging.innerHTML = "";
+    staging.style.cssText = "display:none;";
+  }
 }
 
 function exportIncrementalCSV() {
