@@ -27,7 +27,7 @@ const TOUR_STEPS = [
   {
     badge: "Passo 1 di 6 • Operatore & Ricetta",
     title: "1. Scegli chi sei e il dolce da produrre",
-    desc: "Tocca il tuo nome (Cristian, Hansser o Michele), poi scegli la ricetta dal menu (es. Pan di Spagna Bianco). Il Lotto Finale si genera in automatico.",
+    desc: "Tocca il tuo nome (Cristian, Hansser o Michele), poi scegli la ricetta dal menu (es. Pan di Spagna Bianco) oppure premi 'Nuova Ricetta al Volo'.",
     mockup: `<div style="background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;">
       <div style="display:flex;gap:6px;margin-bottom:8px;">
         <span style="flex:1;text-align:center;padding:6px;border-radius:8px;border:2px solid #b45309;background:#fef3c7;font-weight:700;font-size:12px;">👨‍🍳 Cristian</span>
@@ -35,7 +35,7 @@ const TOUR_STEPS = [
         <span style="flex:1;text-align:center;padding:6px;border-radius:8px;border:1px solid #cbd5e1;font-size:12px;">Michele</span>
       </div>
       <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;font-size:12px;font-weight:700;">🍰 PAN DI SPAGNA BIANCO</div>
-      <div style="margin-top:6px;font-size:12px;color:#0369a1;font-family:monospace;font-weight:700;">Lotto Finale: 131226-01</div>
+      <div style="margin-top:6px;font-size:12px;color:#0369a1;font-family:monospace;font-weight:700;">Lotto Finale: 151226-01</div>
     </div>`
   },
   {
@@ -65,7 +65,7 @@ const TOUR_STEPS = [
     desc: "Quando farcisci una torta o prepari pasticcini, premi '+ Semilavorato Interno' per collegare il lotto della crema o base prodotta in precedenza.",
     mockup: `<div style="background:#f5f3ff;border-left:4px solid #6d28d9;border-radius:10px;padding:10px;">
       <div style="font-weight:700;font-size:12px;color:#5b21b6;">🍰 CREMA PASTICCERA [SEMILAVORATO]</div>
-      <div style="font-size:11px;font-family:monospace;color:#0369a1;margin-top:4px;">Lotto Interno: 121226-01 (Prod. 12/12/2026)</div>
+      <div style="font-size:11px;font-family:monospace;color:#0369a1;margin-top:4px;">Lotto Interno: 151226-01 (Prod. 15/12/2026)</div>
     </div>`
   },
   {
@@ -74,7 +74,7 @@ const TOUR_STEPS = [
     desc: "Premi 'Registra & Scarica File PDF' per avere subito la scheda HACCP pulita su 1 pagina (pronta per WhatsApp) oppure stampa l'etichetta 62×29 mm.",
     mockup: `<div style="background:#fff;border:1px solid #374151;border-radius:8px;padding:10px;display:flex;justify-content:space-between;align-items:center;">
       <div style="font-size:11px;"><strong>SCHEDA RINTRACCIABILITÀ</strong><br/>1 Pagina A4 • Tabella Pulita</div>
-      <div style="background:#f1f5f9;border:1px solid #111827;padding:4px 8px;font-weight:900;font-size:14px;">131226-01</div>
+      <div style="background:#f1f5f9;border:1px solid #111827;padding:4px 8px;font-weight:900;font-size:14px;">151226-01</div>
     </div>`
   },
   {
@@ -127,6 +127,58 @@ function initLogos() {
     img.dataset.logoIdx = "0";
     img.src = LOGO_CANDIDATES[0];
   }
+}
+
+function injectQuickRecipeUI() {
+  const sel = document.getElementById("recipeSelect");
+  if (!sel || document.getElementById("quickRecipeToolbar")) return;
+  const bar = document.createElement("div");
+  bar.id = "quickRecipeToolbar";
+  bar.style.cssText = "display:flex; gap:6px; flex-wrap:wrap; margin-top:-4px; margin-bottom:10px;";
+  bar.innerHTML = `
+    <button type="button" class="btn btn-purple btn-sm" onclick="createRecipeOnTheFly()" style="flex:1; min-width:165px;">
+      ✨ Nuova Ricetta al Volo
+    </button>
+    <button type="button" class="btn btn-outline btn-sm" onclick="clearCurrentRecipeRows()" style="flex:0 0 auto;">
+      🧹 Svuota Foglio
+    </button>
+  `;
+  sel.insertAdjacentElement("afterend", bar);
+}
+
+async function createRecipeOnTheFly() {
+  const name = prompt("Nome della nuova ricetta composta (es. Pasticcini Crema e Amarena, Crostata alla Frutta):");
+  if (name === null) return;
+  const cleanName = name.trim();
+  if (!cleanName) {
+    alert("Inserisci un nome valido per la ricetta.");
+    return;
+  }
+
+  let rec = state.recipes.find(r => r.name.toLowerCase() === cleanName.toLowerCase());
+  if (!rec) {
+    rec = {
+      id: "r_" + Date.now(),
+      name: cleanName,
+      materialIds: []
+    };
+    state.recipes.push(rec);
+    addAuditLog("Nuova Ricetta al Volo", `Creata "${cleanName}" direttamente in Produzione`);
+    await saveStateToCloud();
+  }
+
+  renderRecipeSelect();
+  document.getElementById("recipeSelect").value = rec.id;
+  currentRecipeRows = (rec.materialIds || []).map(id => buildRowFromMaterialId(id)).filter(Boolean);
+  renderProdIngredients();
+  alert(`✅ Ricetta "${cleanName}" selezionata!\n\nOra usa "+ Semilavorato Interno" (per richiamare Frolla, Crema, Pan di Spagna già prodotti) e "+ Ingrediente" per completarla, poi premi "Salva Composizione" per memorizzarla.`);
+}
+
+function clearCurrentRecipeRows() {
+  if (!currentRecipeRows.length) return;
+  if (!confirm("Svuotare gli ingredienti attualmente caricati in questo foglio di lavoro?")) return;
+  currentRecipeRows = [];
+  renderProdIngredients();
 }
 
 function normalizeMaterialStructure(mat) {
@@ -401,12 +453,47 @@ function generateUniqueLot() {
 }
 
 function buildRowFromMaterialId(id) {
+  if (id && id.startsWith("semi_rec:")) {
+    const semiRecId = id.slice(9);
+    const semiRec = state.recipes.find(r => r.id === semiRecId);
+    const matchingBatches = (state.batches || []).filter(b =>
+      b.recipeId === semiRecId || (semiRec && (b.recipeName || "").toLowerCase() === semiRec.name.toLowerCase())
+    );
+    const latestBatch = matchingBatches[0];
+    if (latestBatch) {
+      return {
+        isSemi: true,
+        semiRecId: semiRec ? semiRec.id : semiRecId,
+        semiBatchId: latestBatch.id,
+        matId: id,
+        name: latestBatch.recipeName,
+        brand: "Produzione Interna (" + (latestBatch.operator || "Lab") + ")",
+        code: "SEMILAVORATO",
+        lot: latestBatch.finalLot,
+        exp: latestBatch.expDate ? formatDateIT(latestBatch.expDate) : "-"
+      };
+    } else if (semiRec) {
+      return {
+        isSemi: true,
+        semiRecId: semiRec.id,
+        semiBatchId: "",
+        matId: id,
+        name: semiRec.name,
+        brand: "Semilavorato Interno (Nessun lotto registrato)",
+        code: "SEMILAVORATO",
+        lot: "DA SCANSIONARE",
+        exp: "-"
+      };
+    }
+  }
+
   if (id && id.startsWith("semi:")) {
     const batchId = id.slice(5);
     const b = state.batches.find(x => x.id === batchId);
     if (b) {
       return {
         isSemi: true,
+        semiRecId: b.recipeId || "",
         semiBatchId: b.id,
         matId: id,
         name: b.recipeName,
@@ -417,6 +504,7 @@ function buildRowFromMaterialId(id) {
       };
     }
   }
+
   const mat = state.materials.find(m => m.id === id);
   if (!mat) return null;
   normalizeMaterialStructure(mat);
@@ -450,7 +538,7 @@ function loadRecipeIngredients() {
 function renderProdIngredients() {
   const container = document.getElementById("prodIngredientsList");
   if (!currentRecipeRows.length) {
-    container.innerHTML = `<p style="color:var(--muted); font-size:13px;">Nessun ingrediente nella scheda. Aggiungi una materia prima o un semilavorato interno.</p>`;
+    container.innerHTML = `<p style="color:var(--muted); font-size:13px;">Foglio vuoto. Tocca <strong>+ Semilavorato Interno</strong> (per Crema, Frolla, Pan di Spagna già prodotti) oppure <strong>+ Ingrediente</strong> per aggiungere materie prime.</p>`;
     return;
   }
   container.innerHTML = currentRecipeRows.map((row, idx) => {
@@ -474,6 +562,28 @@ function renderProdIngredients() {
       `;
     }
 
+    let semiMultiBatchHtml = "";
+    if (row.isSemi) {
+      const matchingSemiBatches = (state.batches || []).filter(b =>
+        (row.semiRecId && b.recipeId === row.semiRecId) ||
+        (b.recipeName || "").toLowerCase() === (row.name || "").toLowerCase()
+      );
+      if (matchingSemiBatches.length > 1) {
+        const semiOpts = matchingSemiBatches.slice(0, 20).map(b => {
+          const sel = b.finalLot === row.lot ? "selected" : "";
+          return `<option value="${escapeHtml(b.id)}" ${sel}>Lotto Interno: ${escapeHtml(b.finalLot)} — Prod. ${formatDateIT(b.prodDate)} (${escapeHtml(b.operator || "Lab")})</option>`;
+        }).join("");
+        semiMultiBatchHtml = `
+          <div style="margin-top:6px;">
+            <label style="font-size:11px; color:#5b21b6; margin-bottom:2px;">🍰 Scegli quale lotto di semilavorato usare (${matchingSemiBatches.length} prodotti):</label>
+            <select style="margin-bottom:4px; padding:7px 8px; font-size:12px; border-color:#6d28d9; background:#f5f3ff; font-weight:700; color:#4c1d95;" onchange="selectSemiBatchForRow(${idx}, this.value)">
+              ${semiOpts}
+            </select>
+          </div>
+        `;
+      }
+    }
+
     return `
       <div class="ing-item ${row.isSemi ? "semi-item" : ""}">
         <div class="ing-header">
@@ -488,6 +598,7 @@ function renderProdIngredients() {
           Marca/Fornitore: <strong>${escapeHtml(row.brand || "-")}</strong> • Cod: <span style="font-family:monospace;">${escapeHtml(row.code || "-")}</span> • Scad: <strong>${escapeHtml(row.exp || "-")}</strong>
         </div>
         ${multiLotHtml}
+        ${semiMultiBatchHtml}
         <div style="margin-top:6px;">
           <span class="lot-pill ${isMissing ? "lot-missing" : ""}">Lotto: ${escapeHtml(row.lot || "DA SCANSIONARE")}</span>
         </div>
@@ -498,6 +609,20 @@ function renderProdIngredients() {
       </div>
     `;
   }).join("");
+}
+
+function selectSemiBatchForRow(idx, batchId) {
+  const row = currentRecipeRows[idx];
+  if (!row) return;
+  const b = state.batches.find(x => x.id === batchId);
+  if (b) {
+    row.semiBatchId = b.id;
+    row.semiRecId = b.recipeId || row.semiRecId;
+    row.lot = b.finalLot;
+    row.brand = "Produzione Interna (" + (b.operator || "Lab") + ")";
+    row.exp = b.expDate ? formatDateIT(b.expDate) : "-";
+    renderProdIngredients();
+  }
 }
 
 function selectActiveLotForRow(idx, lotId) {
@@ -562,10 +687,18 @@ async function saveCurrentRecipeChanges() {
   const recId = document.getElementById("recipeSelect").value;
   const rec = state.recipes.find(r => r.id === recId);
   if (!rec) return;
-  rec.materialIds = currentRecipeRows.map(r => r.isSemi ? `semi:${r.semiBatchId}` : r.matId);
+  rec.materialIds = currentRecipeRows.map(r => {
+    if (r.isSemi) {
+      if (r.semiRecId) return `semi_rec:${r.semiRecId}`;
+      const matchedRec = state.recipes.find(x => x.name.toLowerCase() === (r.name || "").toLowerCase());
+      if (matchedRec) return `semi_rec:${matchedRec.id}`;
+      return `semi:${r.semiBatchId}`;
+    }
+    return r.matId;
+  });
   addAuditLog("Modifica Ricetta", `Aggiornata composizione di "${rec.name}"`);
   await saveStateToCloud();
-  alert(`✅ Ricetta "${rec.name}" salvata nel Cloud per tutti gli operatori!`);
+  alert(`✅ Ricetta "${rec.name}" salvata nel Cloud! La prossima volta richiamerà automaticamente i lotti più recenti dei semilavorati e ingredienti collegati.`);
 }
 
 function openAddIngModal() {
@@ -647,17 +780,17 @@ function renderSemiList() {
   const q = (document.getElementById("searchSemiInput").value || "").toLowerCase().trim();
   const container = document.getElementById("semiListContainer");
   const filtered = (state.batches || []).filter(b =>
-    !q || (b.recipeName || "").toLowerCase().includes(q) || (b.finalLot || "").toLowerCase().includes(q)
+    !q || (b.recipeName || "").toLowerCase().includes(q) || (b.finalLot || "").toLowerCase().includes(q) || (b.prodDate || "").includes(q)
   );
   if (!filtered.length) {
     container.innerHTML = `<p style="font-size:12px; color:var(--muted);">Nessun semilavorato registrato nello storico. Inseriscilo manualmente qui sotto.</p>`;
     return;
   }
-  container.innerHTML = filtered.slice(0, 30).map(b => `
+  container.innerHTML = filtered.slice(0, 100).map(b => `
     <div style="border:1px solid #ddd6fe; background:#f5f3ff; border-radius:8px; padding:8px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
       <div>
         <div style="font-weight:700; font-size:13px; color:#5b21b6;">${escapeHtml(b.recipeName)}</div>
-        <div style="font-size:11px; color:var(--muted);">Lotto: <strong style="font-family:monospace; color:#0369a1;">${escapeHtml(b.finalLot)}</strong> • Prod. ${formatDateIT(b.prodDate)}</div>
+        <div style="font-size:11px; color:var(--muted);">Lotto: <strong style="font-family:monospace; color:#0369a1;">${escapeHtml(b.finalLot)}</strong> • Prod. ${formatDateIT(b.prodDate)} • Op: ${escapeHtml(b.operator || "Lab")}</div>
       </div>
       <button class="btn btn-purple btn-sm" onclick="selectSemiBatch('${b.id}')">+ Usa</button>
     </div>
@@ -682,6 +815,7 @@ function confirmManualSemi() {
   }
   currentRecipeRows.push({
     isSemi: true,
+    semiRecId: "",
     semiBatchId: "manual_" + Date.now(),
     matId: "semi_manual_" + Date.now(),
     name,
@@ -1201,9 +1335,16 @@ async function confirmLinkBarcodeLot() {
 function renderRecipeCheckboxes() {
   const q = (document.getElementById("filterRecipeMatInput").value || "").toLowerCase().trim();
   const box = document.getElementById("recipeBuilderCheckboxes");
+  const sortedRecs = [...state.recipes].sort((a, b) => a.name.localeCompare(b.name, "it"));
+  const sortedMats = [...state.materials].sort((a, b) => a.name.localeCompare(b.name, "it"));
+
   const items = [
-    ...state.materials.map(m => ({ id: m.id, label: `${m.name} (${m.brand || "-"})`, isSemi: false })),
-    ...(state.batches || []).slice(0, 25).map(b => ({ id: `semi:${b.id}`, label: `🍰 [SEMILAVORATO] ${b.recipeName} — Lotto ${b.finalLot}`, isSemi: true }))
+    ...sortedRecs.map(r => {
+      const latestB = (state.batches || []).find(b => b.recipeId === r.id || (b.recipeName || "").toLowerCase() === r.name.toLowerCase());
+      const lotInfo = latestB ? ` — Ultimo lotto: ${latestB.finalLot}` : "";
+      return { id: `semi_rec:${r.id}`, label: `🍰 [SEMILAVORATO] ${r.name}${lotInfo}`, isSemi: true };
+    }),
+    ...sortedMats.map(m => ({ id: m.id, label: `${m.name} (${m.brand || "-"})`, isSemi: false }))
   ].filter(it => !q || it.label.toLowerCase().includes(q));
 
   box.innerHTML = items.map(it => `
@@ -1435,15 +1576,15 @@ async function saveAndDownloadDirectPDF() {
   if (!batch) return;
   await persistBatch(batch);
   updateAutoLot();
-  downloadBatchAsPDF(batch);
+  await downloadBatchAsPDF(batch);
 }
 
 async function downloadBatchAsPDF(batch) {
   const staging = document.getElementById("pdfRenderStaging");
   staging.innerHTML = buildHaccpSheetHTML(batch);
-  staging.style.cssText = "display:block; position:fixed; top:0; left:0; width:210mm; min-height:297mm; padding:8mm; background:#ffffff; color:#111827; z-index:-9999; opacity:1; pointer-events:none;";
+  staging.style.cssText = "display:block; position:fixed; top:0; left:0; width:210mm; min-height:297mm; padding:8mm; background:#ffffff; color:#111827; z-index:999999; opacity:1; pointer-events:none; box-sizing:border-box;";
 
-  await new Promise(r => setTimeout(r, 120));
+  await new Promise(r => setTimeout(r, 150));
 
   const safeName = batch.recipeName.replace(/[^a-zA-Z0-9_-]/g, "_");
   const filename = `Lotto_${batch.finalLot}_${safeName}.pdf`;
@@ -1454,7 +1595,7 @@ async function downloadBatchAsPDF(batch) {
         margin: [4, 4, 4, 4],
         filename,
         image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", scrollY: 0 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", scrollX: 0, scrollY: 0 },
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
       })
       .from(staging)
@@ -1644,9 +1785,9 @@ async function generatePeriodReportPDF(mode) {
       </table>
     </div>
   `;
-  staging.style.cssText = "display:block; position:fixed; top:0; left:0; width:297mm; min-height:210mm; padding:8mm; background:#ffffff; color:#111827; z-index:-9999; opacity:1; pointer-events:none;";
+  staging.style.cssText = "display:block; position:fixed; top:0; left:0; width:297mm; min-height:210mm; padding:8mm; background:#ffffff; color:#111827; z-index:999999; opacity:1; pointer-events:none; box-sizing:border-box;";
 
-  await new Promise(r => setTimeout(r, 120));
+  await new Promise(r => setTimeout(r, 150));
 
   try {
     await html2pdf()
@@ -1654,7 +1795,7 @@ async function generatePeriodReportPDF(mode) {
         margin: [6, 6, 6, 6],
         filename: `Report_HACCP_${prefix}.pdf`,
         image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2, backgroundColor: "#ffffff", scrollY: 0 },
+        html2canvas: { scale: 2, backgroundColor: "#ffffff", scrollX: 0, scrollY: 0 },
         jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }
       })
       .from(staging)
@@ -1758,6 +1899,7 @@ function renderVideoTourStep() {
 }
 
 function renderAll() {
+  injectQuickRecipeUI();
   renderOperators();
   renderRecipeSelect();
   if (!document.getElementById("prodDate").value) {
