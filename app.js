@@ -35,7 +35,7 @@ const TOUR_STEPS = [
         <span style="flex:1;text-align:center;padding:6px;border-radius:8px;border:1px solid #cbd5e1;font-size:12px;">Michele</span>
       </div>
       <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;font-size:12px;font-weight:700;">🍰 PAN DI SPAGNA BIANCO</div>
-      <div style="margin-top:6px;font-size:12px;color:#0369a1;font-family:monospace;font-weight:700;">Lotto Finale: 151226-01</div>
+      <div style="margin-top:6px;font-size:12px;color:#0369a1;font-family:monospace;font-weight:700;">Lotto Finale: 161226-01</div>
     </div>`
   },
   {
@@ -65,7 +65,7 @@ const TOUR_STEPS = [
     desc: "Quando farcisci una torta o prepari pasticcini, premi '+ Semilavorato Interno' per collegare il lotto della crema o base prodotta in precedenza.",
     mockup: `<div style="background:#f5f3ff;border-left:4px solid #6d28d9;border-radius:10px;padding:10px;">
       <div style="font-weight:700;font-size:12px;color:#5b21b6;">🍰 CREMA PASTICCERA [SEMILAVORATO]</div>
-      <div style="font-size:11px;font-family:monospace;color:#0369a1;margin-top:4px;">Lotto Interno: 151226-01 (Prod. 15/12/2026)</div>
+      <div style="font-size:11px;font-family:monospace;color:#0369a1;margin-top:4px;">Lotto Interno: 161226-01 (Prod. 16/12/2026)</div>
     </div>`
   },
   {
@@ -74,7 +74,7 @@ const TOUR_STEPS = [
     desc: "Premi 'Registra & Scarica File PDF' per avere subito la scheda HACCP pulita su 1 pagina (pronta per WhatsApp) oppure stampa l'etichetta 62×29 mm.",
     mockup: `<div style="background:#fff;border:1px solid #374151;border-radius:8px;padding:10px;display:flex;justify-content:space-between;align-items:center;">
       <div style="font-size:11px;"><strong>SCHEDA RINTRACCIABILITÀ</strong><br/>1 Pagina A4 • Tabella Pulita</div>
-      <div style="background:#f1f5f9;border:1px solid #111827;padding:4px 8px;font-weight:900;font-size:14px;">151226-01</div>
+      <div style="background:#f1f5f9;border:1px solid #111827;padding:4px 8px;font-weight:900;font-size:14px;">161226-01</div>
     </div>`
   },
   {
@@ -433,11 +433,24 @@ function startNewProductionForm() {
   loadRecipeIngredients();
 }
 
+function getNextSeqForDate(dateStr) {
+  let maxSeq = state.lastLotSeqByDate[dateStr] || 0;
+  const [y, m, d] = dateStr.split("-");
+  const prefix = `${d}${m}${y.slice(2)}-`;
+  (state.batches || []).forEach(b => {
+    if (b.finalLot && b.finalLot.startsWith(prefix)) {
+      const n = parseInt(b.finalLot.slice(prefix.length), 10);
+      if (!isNaN(n) && n > maxSeq) maxSeq = n;
+    }
+  });
+  return maxSeq + 1;
+}
+
 function updateAutoLot() {
   const dateStr = document.getElementById("prodDate").value || getLocalTodayISO();
   const [y, m, d] = dateStr.split("-");
   const base = `${d}${m}${y.slice(2)}`;
-  const seq = (state.lastLotSeqByDate[dateStr] || 0) + 1;
+  const seq = getNextSeqForDate(dateStr);
   document.getElementById("finalLotInput").value = `${base}-${String(seq).padStart(2, "0")}`;
 }
 
@@ -446,7 +459,7 @@ function generateUniqueLot() {
   const [y, m, d] = dateStr.split("-");
   const base = `${d}${m}${y.slice(2)}`;
   const currentVal = document.getElementById("finalLotInput").value.trim();
-  let nextSeq = (state.lastLotSeqByDate[dateStr] || 0) + 1;
+  let nextSeq = getNextSeqForDate(dateStr);
   const match = currentVal.match(/-(\d+)$/);
   if (match) nextSeq = Math.max(nextSeq, parseInt(match[1], 10) + 1);
   document.getElementById("finalLotInput").value = `${base}-${String(nextSeq).padStart(2, "0")}`;
@@ -1442,7 +1455,21 @@ function collectCurrentBatchObject() {
   };
 }
 
-async function persistBatch(batch) {
+function getOrCreateBatchNoDuplicate(batch) {
+  const existing = (state.batches || []).find(b =>
+    b.finalLot === batch.finalLot &&
+    b.prodDate === batch.prodDate &&
+    (b.recipeId === batch.recipeId || b.recipeName === batch.recipeName)
+  );
+  if (existing) {
+    existing.qty = batch.qty || existing.qty;
+    existing.expDate = batch.expDate || existing.expDate;
+    existing.operator = batch.operator;
+    existing.ingredients = batch.ingredients;
+    saveStateToCloud();
+    return { batch: existing, isNew: false };
+  }
+
   state.batches.unshift(batch);
   const match = batch.finalLot.match(/-(\d+)$/);
   if (match) {
@@ -1450,7 +1477,8 @@ async function persistBatch(batch) {
     state.lastLotSeqByDate[batch.prodDate] = Math.max(state.lastLotSeqByDate[batch.prodDate] || 0, num);
   }
   addAuditLog("Registrazione Produzione", `${batch.recipeName} — Lotto ${batch.finalLot} (${batch.ingredients.length} ingr.)`);
-  await saveStateToCloud();
+  saveStateToCloud();
+  return { batch, isNew: true };
 }
 
 function buildHaccpSheetHTML(batch) {
@@ -1492,7 +1520,7 @@ function buildHaccpSheetHTML(batch) {
   }
 
   return `
-    <div class="${isCompact}">
+    <div class="${isCompact}" style="background:#ffffff; color:#111827;">
       <div class="df-top-grid">
         <div class="df-top-left">
           <div style="font-weight:900; font-size:13pt; color:#0f172a; letter-spacing:0.4px;">DOLCE FOLLIA</div>
@@ -1549,42 +1577,55 @@ function buildHaccpSheetHTML(batch) {
   `;
 }
 
-async function saveProductionOnly() {
-  const batch = collectCurrentBatchObject();
-  if (!batch) return;
-  await persistBatch(batch);
-  updateAutoLot();
-  alert(`✅ Produzione "${batch.recipeName}" (Lotto ${batch.finalLot}) registrata nello storico!`);
+function saveProductionOnly() {
+  const raw = collectCurrentBatchObject();
+  if (!raw) return;
+  const { batch, isNew } = getOrCreateBatchNoDuplicate(raw);
+  if (isNew) {
+    updateAutoLot();
+    alert(`✅ Produzione "${batch.recipeName}" (Lotto ${batch.finalLot}) registrata nello storico!`);
+  } else {
+    alert(`ℹ️ Il Lotto ${batch.finalLot} per "${batch.recipeName}" era già registrato: dati aggiornati senza creare doppioni.`);
+  }
 }
 
-async function saveAndPrintPDF() {
-  const batch = collectCurrentBatchObject();
-  if (!batch) return;
-  await persistBatch(batch);
-  updateAutoLot();
+function saveAndPrintPDF() {
+  const raw = collectCurrentBatchObject();
+  if (!raw) return;
+  const { batch } = getOrCreateBatchNoDuplicate(raw);
   printBatchSheet(batch);
 }
 
 function printBatchSheet(batch) {
   document.body.className = "print-mode-a4";
   document.getElementById("printSheet").innerHTML = buildHaccpSheetHTML(batch);
-  setTimeout(() => window.print(), 150);
+  window.print();
 }
 
 async function saveAndDownloadDirectPDF() {
-  const batch = collectCurrentBatchObject();
-  if (!batch) return;
-  await persistBatch(batch);
-  updateAutoLot();
+  const raw = collectCurrentBatchObject();
+  if (!raw) return;
+  const { batch } = getOrCreateBatchNoDuplicate(raw);
   await downloadBatchAsPDF(batch);
 }
 
 async function downloadBatchAsPDF(batch) {
   const staging = document.getElementById("pdfRenderStaging");
-  staging.innerHTML = buildHaccpSheetHTML(batch);
-  staging.style.cssText = "display:block; position:fixed; top:0; left:0; width:210mm; min-height:297mm; padding:8mm; background:#ffffff; color:#111827; z-index:999999; opacity:1; pointer-events:none; box-sizing:border-box;";
+  const appWrapper = document.querySelector("main") || document.getElementById("tab-prod").parentElement;
+  const headerEl = document.querySelector("header");
+  const navEl = document.querySelector("nav");
 
-  await new Promise(r => setTimeout(r, 150));
+  const prevScrollY = window.scrollY;
+  window.scrollTo(0, 0);
+
+  if (headerEl) headerEl.style.display = "none";
+  if (navEl) navEl.style.display = "none";
+  if (appWrapper) appWrapper.style.display = "none";
+
+  staging.innerHTML = buildHaccpSheetHTML(batch);
+  staging.style.cssText = "display:block; position:relative; width:770px; margin:0 auto; padding:12px; background:#ffffff; color:#111827; box-sizing:border-box;";
+
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 350)));
 
   const safeName = batch.recipeName.replace(/[^a-zA-Z0-9_-]/g, "_");
   const filename = `Lotto_${batch.finalLot}_${safeName}.pdf`;
@@ -1592,10 +1633,17 @@ async function downloadBatchAsPDF(batch) {
   try {
     await html2pdf()
       .set({
-        margin: [4, 4, 4, 4],
+        margin: [5, 5, 5, 5],
         filename,
         image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", scrollX: 0, scrollY: 0 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: "#ffffff",
+          windowWidth: 800,
+          scrollX: 0,
+          scrollY: 0
+        },
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
       })
       .from(staging)
@@ -1603,6 +1651,10 @@ async function downloadBatchAsPDF(batch) {
   } finally {
     staging.innerHTML = "";
     staging.style.cssText = "display:none;";
+    if (headerEl) headerEl.style.display = "";
+    if (navEl) navEl.style.display = "";
+    if (appWrapper) appWrapper.style.display = "";
+    window.scrollTo(0, prevScrollY);
   }
 }
 
@@ -1625,8 +1677,9 @@ function buildLabelHTML(batch, svgId) {
 }
 
 function openLabelPreview(existingBatch = null) {
-  const batch = existingBatch || collectCurrentBatchObject();
-  if (!batch) return;
+  const raw = existingBatch || collectCurrentBatchObject();
+  if (!raw) return;
+  const batch = existingBatch || getOrCreateBatchNoDuplicate(raw).batch;
   window._currentLabelBatch = batch;
   document.getElementById("labelModalContent").innerHTML = `
     <div class="label-box-preview">
@@ -1663,10 +1716,7 @@ function executePrintLabel() {
       margin: 0
     });
   } catch (e) {}
-  setTimeout(() => {
-    window.print();
-    document.body.className = "print-mode-a4";
-  }, 150);
+  window.print();
 }
 
 function initReportSelectors() {
@@ -1714,6 +1764,7 @@ function renderHistory() {
             Lotto Finale: <strong style="font-family:monospace; color:#0369a1;">${escapeHtml(b.finalLot)}</strong> • Data: <strong>${formatDateIT(b.prodDate)}</strong> • Op: <strong>${escapeHtml(b.operator)}</strong>
           </div>
         </div>
+        <button class="btn btn-danger btn-sm" style="padding:3px 7px; font-size:11px;" onclick='deleteBatchById("${b.id}")' title="Elimina lotto">🗑️</button>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
         <button class="btn btn-blue btn-sm" onclick='downloadBatchById("${b.id}")'>📥 Scarica PDF</button>
@@ -1722,6 +1773,17 @@ function renderHistory() {
       </div>
     </div>
   `).join("");
+}
+
+async function deleteBatchById(id) {
+  const b = state.batches.find(x => x.id === id);
+  if (!b) return;
+  if (!confirm(`Eliminare dallo storico "${b.recipeName}" (Lotto ${b.finalLot})?`)) return;
+  state.batches = state.batches.filter(x => x.id !== id);
+  addAuditLog("Eliminazione Lotto", `Eliminato ${b.recipeName} — Lotto ${b.finalLot}`);
+  await saveStateToCloud();
+  renderHistory();
+  updateAutoLot();
 }
 
 function downloadBatchById(id) {
@@ -1765,6 +1827,17 @@ async function generatePeriodReportPDF(mode) {
   }).join("");
 
   const staging = document.getElementById("pdfRenderStaging");
+  const appWrapper = document.querySelector("main") || document.getElementById("tab-prod").parentElement;
+  const headerEl = document.querySelector("header");
+  const navEl = document.querySelector("nav");
+
+  const prevScrollY = window.scrollY;
+  window.scrollTo(0, 0);
+
+  if (headerEl) headerEl.style.display = "none";
+  if (navEl) navEl.style.display = "none";
+  if (appWrapper) appWrapper.style.display = "none";
+
   staging.innerHTML = `
     <div style="font-family:Arial,sans-serif; color:#111827;">
       <div style="border:1px solid #374151; padding:8px; margin-bottom:8px; background:#eef2f6;">
@@ -1785,9 +1858,9 @@ async function generatePeriodReportPDF(mode) {
       </table>
     </div>
   `;
-  staging.style.cssText = "display:block; position:fixed; top:0; left:0; width:297mm; min-height:210mm; padding:8mm; background:#ffffff; color:#111827; z-index:999999; opacity:1; pointer-events:none; box-sizing:border-box;";
+  staging.style.cssText = "display:block; position:relative; width:1080px; margin:0 auto; padding:12px; background:#ffffff; color:#111827; box-sizing:border-box;";
 
-  await new Promise(r => setTimeout(r, 150));
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 350)));
 
   try {
     await html2pdf()
@@ -1795,7 +1868,7 @@ async function generatePeriodReportPDF(mode) {
         margin: [6, 6, 6, 6],
         filename: `Report_HACCP_${prefix}.pdf`,
         image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2, backgroundColor: "#ffffff", scrollX: 0, scrollY: 0 },
+        html2canvas: { scale: 2, backgroundColor: "#ffffff", windowWidth: 1120, scrollX: 0, scrollY: 0 },
         jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }
       })
       .from(staging)
@@ -1803,6 +1876,10 @@ async function generatePeriodReportPDF(mode) {
   } finally {
     staging.innerHTML = "";
     staging.style.cssText = "display:none;";
+    if (headerEl) headerEl.style.display = "";
+    if (navEl) navEl.style.display = "";
+    if (appWrapper) appWrapper.style.display = "";
+    window.scrollTo(0, prevScrollY);
   }
 }
 
